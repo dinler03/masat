@@ -1,0 +1,156 @@
+# Masat
+
+**Mezbaha ve genel ticaret için çevrimdışı ön muhasebe programı.** Adını kasabın bıçak bileme çeliği *masat*tan alır. Fatura, cari hesap, stok, kasa-banka, çek-senet ve raporlar tek bir programda toplanır. Linux ve Windows'ta çalışır, kurulum ve internet gerektirmez; verileriniz yalnızca kendi bilgisayarınızda tutulur.
+
+[![Lisans: GPL v3](https://img.shields.io/badge/lisans-GPLv3-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)
+![Rust](https://img.shields.io/badge/Rust-2024-orange)
+
+![Ana panel](docs/ekran/ana-panel.png)
+
+## İçindekiler
+
+- [Özellikler](#özellikler)
+- [Ekran görüntüleri](#ekran-görüntüleri)
+- [İndirme ve çalıştırma](#indirme-ve-çalıştırma)
+- [Klavye kısayolları](#klavye-kısayolları)
+- [Hesaplama kuralları](#hesaplama-kuralları)
+- [Veriler ve yedekleme](#veriler-ve-yedekleme)
+- [Kaynaktan derleme](#kaynaktan-derleme)
+- [Yol haritası](#yol-haritası)
+- [Katkıda bulunma](#katkıda-bulunma)
+- [Lisans](#lisans)
+
+## Özellikler
+
+| Bölüm | Neler yapılır |
+|---|---|
+| **Ana panel** | Bugünkü satış, kasa, banka, toplam alacak ve borç; vadesi geçmiş ve 7 gün içinde vadesi gelecek tahsilat, ödeme ve çekler; azalan stoklar; son faturalar |
+| **Faturalar** | Satış, alış ve iade faturaları. Çok satırlı, satır iskontolu, KDV'li (%0, %1, %10, %20). Peşin (kasa, banka veya POS) ya da vadeli açık hesap. Stok yetersizliği ve risk limiti uyarısı. Firma bilgisi ve logolu PDF |
+| **Cariler** | Müşteri ve tedarikçi kartı (VKN/TCKN, vergi dairesi, adres, vade günü, risk limiti). Bakiye, vadesi geçen tutar, cari ekstre, tahsilat ve ödeme |
+| **Stok** | Stok kartı (kod, barkod, kategori, birim, KDV, alış/satış fiyatı, minimum stok). Mevcut stok, hareketli ortalama maliyet, stok değeri, hareket dökümü. Sayım farkı, fire ve açılış stoğu |
+| **Kasa ve banka** | Kasa, banka ve POS hesapları. Tahsilat, ödeme, hesaplar arası virman, makbuz PDF'i, hesap ekstresi |
+| **Çek ve senet** | Alınan ve verilen evrak portföyü, vade takibi. Tahsil, tedarikçiye ciro, karşılıksız, iade, verilen evrakın ödenmesi; bakiyeler otomatik güncellenir |
+| **Giderler** | Kategorili giderler, KDV dahil tutar, ödendiği hesap |
+| **Raporlar** | Kâr/zarar, KDV, ürün ve cari bazında satış, alacak ve borç yaşlandırma, stok durumu, stok hareketleri, çek-senet listesi, giderler. Hepsi PDF ve Excel (CSV) |
+| **Ayarlar** | Firma bilgileri ve logo, yedek alma ve geri yükleme |
+
+Sık yapılan işler klavyeyle de yapılabilir: listelerde ok tuşlarıyla gezinme, Enter ile açma, kısayol tuşlarıyla fatura, tahsilat ve ödeme.
+
+## Ekran görüntüleri
+
+Görüntüler örnek veriyle hazırlanmıştır.
+
+| Fatura girişi | Cari hesaplar |
+|---|---|
+| ![Fatura girişi](docs/ekran/fatura.png) | ![Cariler](docs/ekran/cariler.png) |
+| **Stok** | **Çek ve senet** |
+| ![Stok](docs/ekran/stok.png) | ![Çek ve senet](docs/ekran/cek-senet.png) |
+
+![Raporlar](docs/ekran/raporlar.png)
+
+## İndirme ve çalıştırma
+
+Hazır programları **[Releases](../../releases)** sayfasından indirin:
+
+- **Windows:** `masat.exe` dosyasını çift tıklayın. Program dijital olarak imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gösterebilir; **Ek bilgi → Yine de çalıştır** ile açabilirsiniz.
+- **Linux:** `masat-linux` dosyasına çalıştırma izni verip açın:
+  ```bash
+  chmod +x masat-linux
+  ./masat-linux
+  ```
+
+Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; fatura, makbuz ve raporların üst bilgisinde görünür.
+
+> **Not:** Üretilen fatura PDF'leri bilgi amaçlıdır; **e-Fatura / e-Arşiv fatura yerine geçmez.**
+
+## Klavye kısayolları
+
+| Tuş | İşlev |
+|---|---|
+| F2 / F3 | Satış / alış faturası |
+| F4 / F5 | Tahsilat / ödeme |
+| Ctrl+1 … Ctrl+9 | Menüdeki ekranlar (sırasıyla) |
+| Yukarı / aşağı ok | Listede gezin |
+| Page Up / Page Down | 10 satır atla |
+| Home / End | Listenin başı / sonu |
+| Enter veya çift tık | Seçili kaydı aç |
+| Delete | Seçili kaydı sil (onay sorar) |
+| Ctrl+F | Arama kutusuna git |
+| Tab / Shift+Tab | Sonraki / önceki alan |
+| Ctrl+S | Formu veya faturayı kaydet |
+| Esc | Pencereyi kapat |
+
+## Hesaplama kuralları
+
+- **Maliyet:** hareketli ortalama. Satış anındaki ortalama alış fiyatı maliyet sayılır. Örnek: 100 kg 300 TL ve 100 kg 400 TL alış → ortalama 350 TL; 50 kg 500 TL'ye satılırsa brüt kâr 7.500 TL. Kâr hesabında tutarlar KDV hariçtir.
+- **Cari bakiye:** `+` cari bize borçlu, `−` biz borçluyuz.
+- **Vadesi geçenler:** ödemeler en eski vadeli belgeden başlayarak kapatılır; kalan ve vadesi geçen tutarlar kırmızı gösterilir.
+- **KDV:** hesaplanan (satış) − indirilecek (alış ve gider) = ödenecek ya da devreden KDV.
+- **Çek/senet:** alınan evrak girildiğinde müşteri borcu düşer, tahsil edilince para hesaba girer; ciro edilince tedarikçi borcu düşer; karşılıksız veya iade olursa müşteri borcu geri gelir. Verilen evrak tedarikçi borcunu düşürür, ödendiğinde para hesaptan çıkar.
+- **Biçimler:** tarih `GG.AA.YYYY`, sayı `1.234,50` veya `1234.5`.
+
+## Veriler ve yedekleme
+
+| Sistem | Veri klasörü |
+|---|---|
+| Linux | `~/.local/share/Masat/` |
+| Windows | `%APPDATA%\Masat\` |
+
+Klasörde `masat.db` (tüm kayıtlar, SQLite), `PDF/`, `Excel/` ve `Yedekler/` bulunur. **Ayarlar → Şimdi yedek al** ile yedek alın ve yedekleri düzenli olarak başka bir diske de kopyalayın. Geri yükleme öncesinde program otomatik bir güvenlik yedeği alır.
+
+## Kaynaktan derleme
+
+Gereken: [Rust](https://rustup.rs) 1.85 veya üzeri.
+
+```bash
+git clone https://github.com/dinler03/masat.git
+cd masat
+cargo run --release
+```
+
+| Komut | Açıklama |
+|---|---|
+| `cargo test` | Testleri çalıştırır |
+| `cargo build --release` | Bu sistem için program üretir (`target/release/`) |
+| `cargo build --release --target x86_64-pc-windows-gnu` | Linux'ta Windows programı üretir (mingw-w64 gerekir) |
+
+Linux'ta derlerken X11/Wayland geliştirme paketleri gerekebilir (Debian/Ubuntu: `libxkbcommon-dev libwayland-dev`).
+
+Teknik yapı: [Rust](https://www.rust-lang.org), arayüz için [egui/eframe](https://github.com/emilk/egui), veritabanı için gömülü [SQLite](https://www.sqlite.org) ([rusqlite](https://github.com/rusqlite/rusqlite)). PDF'ler harici kütüphane olmadan üretilir. Kaynak kodun düzeni:
+
+```
+src/
+├── main.rs      uygulama, menü, kısayollar
+├── db.rs        veritabanı şeması ve kayıt işlemleri
+├── hesap.rs     stok, maliyet, bakiye, vade ve KDV hesapları
+├── rapor.rs     raporlar (ekran, PDF ve Excel aynı yapıyı kullanır)
+├── pdf.rs       PDF üretimi (fatura, makbuz, rapor)
+├── util.rs      tarih, sayı ve metin yardımcıları
+├── testler.rs   testler
+└── ekran/       her ekran ayrı dosyada
+```
+
+## Yol haritası
+
+- [x] Fatura, cari, stok, kasa-banka, gider ve raporlar
+- [x] Çek ve senet portföyü
+- [x] Klavyeyle kullanım
+- [ ] Kesim-parçalama ve fire oranı takibi
+- [ ] Lot ve son kullanma tarihi
+- [ ] Teklif → sipariş → irsaliye → fatura akışı
+- [ ] Döviz ile işlem
+- [ ] Mutabakat mektubu
+- [ ] Personel avans ve maaş
+- [ ] e-Fatura / e-Arşiv (bir GİB entegratörü hesabı gerektirir)
+- [ ] Çok kullanıcılı giriş
+
+## Katkıda bulunma
+
+Hata bildirimi ve önerileriniz için [Issues](../../issues) bölümünü kullanabilirsiniz. Kod katkısı için önce [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun. Sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) dosyasındadır.
+
+## Lisans
+
+Telif hakkı © 2026 dinler03
+
+Bu program özgür yazılımdır: Free Software Foundation tarafından yayımlanan **GNU Genel Kamu Lisansı (GPL) sürüm 3** veya (tercihinize göre) sonraki herhangi bir sürümünün koşulları altında dağıtabilir ve/veya değiştirebilirsiniz. Program faydalı olacağı umuduyla, ancak **hiçbir garanti olmaksızın** dağıtılmaktadır. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.

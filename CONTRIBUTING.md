@@ -1,0 +1,63 @@
+# Katkıda bulunma
+
+Masat'a katkıda bulunmak istediğiniz için teşekkürler. Bu belge, hata bildirmeyi, öneri yapmayı ve kod göndermeyi anlatır.
+
+## Hata bildirimi ve öneriler
+
+[Issues](../../issues) bölümünde ilgili şablonu seçin:
+
+- **Hata bildirimi:** ne yaptığınızı, ne beklediğinizi ve ne olduğunu adım adım yazın. Mümkünse ekran görüntüsü ekleyin.
+- **Özellik önerisi:** hangi işi kolaylaştıracağını ve günlük işte nasıl kullanılacağını anlatın.
+
+Ekran görüntüsü veya örnek dosya paylaşırken gerçek müşteri adlarını, vergi numaralarını ve tutarları gizleyin.
+
+## Geliştirme ortamı
+
+Gereken: [Rust](https://rustup.rs) 1.85 veya üzeri.
+
+```bash
+cargo run          # programı açar
+cargo test         # testleri çalıştırır
+cargo test kdv     # adında "kdv" geçen testleri çalıştırır
+```
+
+Linux'ta Windows programı üretmek için:
+
+```bash
+rustup target add x86_64-pc-windows-gnu
+sudo apt install mingw-w64
+cargo build --release --target x86_64-pc-windows-gnu
+```
+
+### Ekranları görerek kontrol etme
+
+Geliştirme sürümünde, örnek veriyle her ekranın görüntüsünü kaydedip kapanan bir mod vardır. Gerçek verilerinize dokunmaması için mutlaka geçici bir klasör gösterin:
+
+```bash
+XDG_DATA_HOME=/tmp/masat-deneme/veri MASAT_EKRAN=/tmp/masat-deneme/ekran cargo run
+```
+
+Arayüzde değişiklik yaptıysanız, çekme isteğine ilgili ekranın önce/sonra görüntüsünü ekleyin.
+
+## Kod kuralları
+
+- **Dil:** değişken ve fonksiyon adları, arayüz metinleri, hata mesajları ve PDF'ler Türkçedir. Yeni kod da bu düzene uymalıdır.
+- **Biçim:** göndermeden önce `cargo fmt` ve `cargo clippy --all-targets -- -D warnings` çalıştırın; otomatik denetim (GitHub Actions) ikisini de kontrol eder.
+- **Para ve stok mantığı:** stok ve bakiyeler hiçbir yerde saklanmaz, hareketlerden hesaplanır (`src/hesap.rs`). Bu kurallara dokunan her değişiklik `src/testler.rs` içinde test içermelidir.
+- **Sayı girişi:** kullanıcıdan gelen her sayı `util::sayi()` ile okunmalıdır. Bu fonksiyon geçersiz değerleri reddeder ve veri bozulmasını önler.
+- **Silme işlemleri:** kullanıcı onayı olmadan hiçbir kayıt silinmemelidir (`App::onayla`).
+- **PDF metni:** Latin-1 dışı karakterler (₺, emoji) PDF'te görünmez; "TL" kullanın.
+- **Yeni rapor:** `src/rapor.rs` içine bir fonksiyon ve `src/ekran/raporlar.rs` içine bir satır eklemek yeterlidir; ekran, PDF ve Excel çıktısı aynı yapıdan üretilir.
+
+Kaynak kodun düzeni için README'deki [Kaynaktan derleme](README.md#kaynaktan-derleme) bölümüne bakın.
+
+## Çekme isteği (pull request) gönderme
+
+1. Depoyu çatallayın (fork) ve yeni bir dal açın: `git checkout -b ozellik/kisa-ad`
+2. Değişikliğinizi yapın; `cargo test`, `cargo fmt --check` ve `cargo clippy --all-targets -- -D warnings` temiz geçsin.
+3. Kullanıcıyı etkileyen değişiklikleri [CHANGELOG.md](CHANGELOG.md) dosyasındaki "Yayımlanmamış" başlığı altına ekleyin.
+4. Çekme isteğini açın ve şablondaki soruları yanıtlayın.
+
+## Lisans
+
+Gönderdiğiniz katkılar, projenin lisansı olan [GNU GPL sürüm 3 veya sonrası](LICENSE) altında yayımlanır.

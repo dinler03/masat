@@ -1,0 +1,21 @@
+[package]
+name = "masat"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["dinler03"]
+description = "Mezbaha ve genel ticaret için çevrimdışı ön muhasebe programı (Linux ve Windows)"
+license = "GPL-3.0-or-later"
+readme = "README.md"
+keywords = ["muhasebe", "on-muhasebe", "fatura", "stok", "egui"]
+categories = ["finance", "gui"]
+
+[dependencies]
+eframe = "0.37.0"
+egui_extras = "0.37"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+
+[profile.release]
+opt-level = "s"
+strip = true
+lto = true

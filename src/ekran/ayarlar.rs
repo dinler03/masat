@@ -1,0 +1,164 @@
+use super::*;
+use crate::db::{Db, Firma};
+use crate::{App, Onay};
+use std::path::{Path, PathBuf};
+
+#[derive(Default)]
+pub struct Durum {
+    f: Firma,
+}
+impl Durum {
+    pub fn firma_yukle(&mut self, f: &Firma) {
+        self.f = f.clone();
+    }
+}
+
+fn yedek_dir() -> PathBuf {
+    veri_dir().join("Yedekler")
+}
+fn yedek_yolu(ek: &str) -> PathBuf {
+    let s = simdi() + 3 * 3600;
+    let g = gunden((s / 86400) as i64);
+    yedek_dir().join(format!(
+        "masat_{}_{:02}{:02}{:02}{ek}.db",
+        g,
+        (s % 86400) / 3600,
+        (s % 3600) / 60,
+        s % 60
+    ))
+}
+fn yedekler() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(yedek_dir())
+        .map(|d| {
+            d.filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|e| e == "db"))
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v.reverse();
+    v
+}
+
+pub fn goster(app: &mut App, ui: &mut Ui) {
+    baslik(ui, "Ayarlar", |_| {});
+    let mut islem = 0;
+    let mut geri: Option<PathBuf> = None;
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        ui.columns(2, |c| {
+            let ui = &mut c[0];
+            alt_baslik(ui, "Firma bilgileri");
+            ui.label(RichText::new("Fatura, makbuz ve raporların üst bilgisinde görünür.").color(SOLUK));
+            ui.add_space(4.0);
+            let f = &mut app.ayar.f;
+            form_izgara(ui, "firma", |ui| {
+                satir(ui, "Ünvan", |ui| { metin(ui, &mut f.unvan, 320.0, "Örnek Et Ürünleri Ltd. Şti."); });
+                satir(ui, "VKN / TCKN", |ui| { metin(ui, &mut f.vkn, 160.0, ""); });
+                satir(ui, "Vergi dairesi", |ui| { metin(ui, &mut f.vd, 220.0, ""); });
+                satir(ui, "Adres", |ui| { ui.add(egui::TextEdit::multiline(&mut f.adres).desired_width(320.0).desired_rows(2)); });
+                satir(ui, "Telefon", |ui| { metin(ui, &mut f.tel, 180.0, ""); });
+                satir(ui, "E-posta", |ui| { metin(ui, &mut f.eposta, 240.0, ""); });
+                satir(ui, "IBAN", |ui| { metin(ui, &mut f.iban, 280.0, "Faturanın altında yazar"); });
+                satir(ui, "Logo (JPEG)", |ui| {
+                    ui.vertical(|ui| {
+                        metin(ui, &mut f.logo, 320.0, "Dosyanın tam yolu, örn. /home/ad/logo.jpg");
+                        let l = f.logo.trim();
+                        if !l.is_empty() {
+                            let ok = std::fs::read(l).is_ok_and(|b| b.starts_with(&[0xFF, 0xD8]));
+                            ui.label(RichText::new(if ok { "Logo bulundu." } else { "Dosya bulunamadı veya JPEG değil." }).small().color(if ok { YESIL } else { KIRMIZI }));
+                        }
+                    });
+                });
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| { if ui.add(birincil("Firma bilgilerini kaydet")).clicked() { islem = 1; } });
+
+            let ui = &mut c[1];
+            alt_baslik(ui, "Yedekleme");
+            ui.label(RichText::new("Yedekler veri klasöründeki Yedekler dizinine kaydedilir. Düzenli olarak bir USB belleğe de kopyalayın.").color(SOLUK));
+            ui.horizontal(|ui| {
+                if ui.add(birincil("Şimdi yedek al")).clicked() { islem = 2; }
+                if ui.button("Veri klasörünü aç").clicked() { islem = 3; }
+            });
+            ui.add_space(6.0);
+            let liste = yedekler();
+            if liste.is_empty() { ui.label(RichText::new("Henüz yedek yok.").color(SOLUK)); }
+            for p in liste.iter().take(15) {
+                ui.horizontal(|ui| {
+                    let ad = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    let kb = std::fs::metadata(p).map(|m| m.len() / 1024).unwrap_or(0);
+                    ui.label(format!("{ad}  ({kb} KB)"));
+                    if ui.small_button("Geri yükle").clicked() { geri = Some(p.clone()); }
+                });
+            }
+            ui.add_space(14.0);
+            alt_baslik(ui, "Veri konumu");
+            ui.label(RichText::new(app.yol.display().to_string()).color(SOLUK).small());
+            ui.add_space(14.0);
+            alt_baslik(ui, "Hakkında");
+            ui.label(RichText::new(format!("Masat ön muhasebe, sürüm {}", env!("CARGO_PKG_VERSION"))).strong());
+            ui.label(RichText::new("Çevrimdışı çalışır; verileriniz yalnızca bu bilgisayarda tutulur. Üretilen PDF faturalar bilgi amaçlıdır, e-Fatura / e-Arşiv yerine geçmez.").color(SOLUK));
+            ui.label(RichText::new("Telif hakkı (C) 2026 dinler03. Bu program özgür yazılımdır; GNU Genel Kamu Lisansı (GPL) sürüm 3 veya sonraki bir sürümü koşullarıyla dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.").small().color(SOLUK));
+        });
+    });
+    match islem {
+        1 => {
+            let f = app.ayar.f.clone();
+            let r = app.db.firma(&f);
+            app.sonuc(r, "Firma bilgileri kaydedildi.");
+        }
+        2 => {
+            let p = yedek_yolu("");
+            let _ = std::fs::create_dir_all(yedek_dir());
+            let r = app.db.yedekle(&p);
+            app.sonuc(r, &format!("Yedek alındı: {}", p.display()));
+        }
+        3 => ac(&veri_dir()),
+        _ => {}
+    }
+    if let Some(p) = geri {
+        app.onayla(format!("{} yedeği geri yüklenecek. Şu anki veriler bu yedekteki halleriyle değiştirilir (öncesinde otomatik bir güvenlik yedeği alınır).",
+            p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()), Onay::GeriYukle(p));
+    }
+}
+
+pub fn geri_yukle(app: &mut App, p: &Path) {
+    if !std::fs::read(p).is_ok_and(|b| b.starts_with(b"SQLite format 3\0")) {
+        app.hata("Seçilen dosya geçerli bir Masat yedeği değil.");
+        return;
+    }
+    let _ = std::fs::create_dir_all(yedek_dir());
+    if let Err(e) = app.db.yedekle(&yedek_yolu("_geri_yukleme_oncesi")) {
+        app.hata(&format!(
+            "Güvenlik yedeği alınamadı, geri yükleme yapılmadı: {e}"
+        ));
+        return;
+    }
+    // Dosyayı değiştirmeden önce bağlantıyı kapat (Windows açık dosyanın üzerine yazdırmaz).
+    match Db::ac(Path::new(":memory:")) {
+        Ok(m) => drop(std::mem::replace(&mut app.db, m)),
+        Err(e) => {
+            app.hata(&e);
+            return;
+        }
+    }
+    for ek in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{ek}", app.yol.display()));
+    }
+    let kopya = std::fs::copy(p, &app.yol);
+    match Db::ac(&app.yol) {
+        Ok(d) => app.db = d,
+        Err(e) => {
+            app.hata(&format!("Veritabanı yeniden açılamadı: {e}"));
+            return;
+        }
+    }
+    if let Err(e) = kopya {
+        app.hata(&format!("Yedek kopyalanamadı: {e}"));
+        return;
+    }
+    app.yenile();
+    let f = app.v.firma.clone();
+    app.ayar.firma_yukle(&f);
+    app.bilgi("Yedek geri yüklendi.");
+}

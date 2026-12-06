@@ -1,0 +1,737 @@
+//! SQLite depolama. Tüm veri açılışta ve her yazmadan sonra belleğe (`Veri`) yüklenir;
+//! hesaplar bellekteki kopya üzerinde yapılır, yazmalar doğrudan SQLite'a gider.
+use rusqlite::{Connection, params};
+use std::path::Path;
+
+pub type Sonuc<T> = Result<T, String>;
+fn h<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct Firma {
+    pub unvan: String,
+    pub vkn: String,
+    pub vd: String,
+    pub adres: String,
+    pub tel: String,
+    pub eposta: String,
+    pub iban: String,
+    pub logo: String,
+}
+
+pub const CARI_TIPLERI: [&str; 3] = ["Müşteri", "Tedarikçi", "Müşteri ve tedarikçi"];
+#[derive(Clone, Default, Debug)]
+pub struct Cari {
+    pub id: i64,
+    pub kod: String,
+    pub unvan: String,
+    pub tip: String,
+    pub vkn: String,
+    pub vd: String,
+    pub adres: String,
+    pub tel: String,
+    pub eposta: String,
+    pub vade_gun: i64,
+    pub risk: f64,
+}
+
+pub const BIRIMLER: [&str; 8] = [
+    "Kilogram", "Adet", "Gram", "Litre", "Koli", "Paket", "Çuval", "Metre",
+];
+pub const KDV_ORANLARI: [f64; 4] = [0.0, 1.0, 10.0, 20.0];
+#[derive(Clone, Default, Debug)]
+pub struct Urun {
+    pub id: i64,
+    pub kod: String,
+    pub barkod: String,
+    pub ad: String,
+    pub kategori: String,
+    pub birim: String,
+    pub kdv: f64,
+    pub alis: f64,
+    pub satis: f64,
+    pub min_stok: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Tur {
+    #[default]
+    Satis,
+    Alis,
+    SatisIade,
+    AlisIade,
+}
+impl Tur {
+    pub const HEPSI: [Tur; 4] = [Tur::Satis, Tur::Alis, Tur::SatisIade, Tur::AlisIade];
+    pub fn kod(self) -> &'static str {
+        match self {
+            Tur::Satis => "satis",
+            Tur::Alis => "alis",
+            Tur::SatisIade => "satis_iade",
+            Tur::AlisIade => "alis_iade",
+        }
+    }
+    pub fn coz(s: &str) -> Tur {
+        Tur::HEPSI
+            .into_iter()
+            .find(|t| t.kod() == s)
+            .unwrap_or_default()
+    }
+    pub fn ad(self) -> &'static str {
+        match self {
+            Tur::Satis => "Satış faturası",
+            Tur::Alis => "Alış faturası",
+            Tur::SatisIade => "Satış iadesi",
+            Tur::AlisIade => "Alış iadesi",
+        }
+    }
+    pub fn kisa(self) -> &'static str {
+        match self {
+            Tur::Satis => "Satış",
+            Tur::Alis => "Alış",
+            Tur::SatisIade => "Satış iade",
+            Tur::AlisIade => "Alış iade",
+        }
+    }
+    pub fn onek(self) -> &'static str {
+        match self {
+            Tur::Satis => "STF",
+            Tur::Alis => "ALF",
+            Tur::SatisIade => "SIF",
+            Tur::AlisIade => "AIF",
+        }
+    }
+    /// Stoğa etkisi: +1 giriş, -1 çıkış.
+    pub fn stok(self) -> f64 {
+        match self {
+            Tur::Alis | Tur::SatisIade => 1.0,
+            _ => -1.0,
+        }
+    }
+    /// Cari bakiyeye ve kasaya etkisi: +1 = bize para/alacak gelir (satış, alış iadesi).
+    pub fn yon(self) -> f64 {
+        match self {
+            Tur::Satis | Tur::AlisIade => 1.0,
+            _ => -1.0,
+        }
+    }
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct Satir {
+    pub urun_id: i64,
+    pub miktar: f64,
+    pub fiyat: f64,
+    pub isk: f64,
+    pub kdv: f64,
+}
+impl Satir {
+    /// İskonto sonrası, KDV hariç tutar.
+    pub fn net(&self) -> f64 {
+        self.miktar * self.fiyat * (1.0 - self.isk / 100.0)
+    }
+    pub fn kdv_tutar(&self) -> f64 {
+        self.net() * self.kdv / 100.0
+    }
+}
+#[derive(Clone, Default, Debug)]
+pub struct Fatura {
+    pub id: i64,
+    pub no: String,
+    pub tur: Tur,
+    pub cari_id: Option<i64>,
+    pub tarih: String,
+    pub vade: String,
+    pub aciklama: String,
+    pub hesap_id: Option<i64>,
+    pub satirlar: Vec<Satir>,
+}
+impl Fatura {
+    pub fn ara(&self) -> f64 {
+        self.satirlar.iter().map(|s| s.net()).sum()
+    }
+    pub fn kdv(&self) -> f64 {
+        self.satirlar.iter().map(|s| s.kdv_tutar()).sum()
+    }
+    pub fn toplam(&self) -> f64 {
+        self.ara() + self.kdv()
+    }
+}
+
+pub const HESAP_TURLERI: [&str; 3] = ["Kasa", "Banka", "POS"];
+#[derive(Clone, Default, Debug)]
+pub struct Hesap {
+    pub id: i64,
+    pub ad: String,
+    pub tur: String,
+    pub iban: String,
+    pub acilis: f64,
+}
+
+/// Kasa/banka hareketi. Tahsilat: cariden hesaba para girer. Tediye: hesaptan cariye para çıkar.
+/// Virman: hesap_id'den hedef_id'ye aktarım.
+#[derive(Clone, Default, Debug)]
+pub struct Fin {
+    pub id: i64,
+    pub tarih: String,
+    pub tur: String,
+    pub hesap_id: i64,
+    pub hedef_id: Option<i64>,
+    pub cari_id: Option<i64>,
+    pub tutar: f64,
+    pub aciklama: String,
+}
+
+pub const GIDER_KATEGORILERI: [&str; 9] = [
+    "Kira",
+    "Elektrik",
+    "Su",
+    "Doğalgaz",
+    "Personel",
+    "Yakıt",
+    "Nakliye",
+    "Vergi ve harç",
+    "Diğer",
+];
+/// Gider tutarı KDV dahildir.
+#[derive(Clone, Default, Debug)]
+pub struct Gider {
+    pub id: i64,
+    pub tarih: String,
+    pub kategori: String,
+    pub aciklama: String,
+    pub tutar: f64,
+    pub kdv: f64,
+    pub hesap_id: i64,
+}
+impl Gider {
+    pub fn kdv_tutar(&self) -> f64 {
+        self.tutar - self.tutar / (1.0 + self.kdv / 100.0)
+    }
+}
+
+/// Fatura dışı stok değişimi: açılış, sayım farkı, fire. maliyet yalnızca girişte kullanılır.
+#[derive(Clone, Default, Debug)]
+pub struct Duzelt {
+    pub id: i64,
+    pub urun_id: i64,
+    pub tarih: String,
+    pub miktar: f64,
+    pub maliyet: f64,
+    pub aciklama: String,
+}
+
+pub const EVRAK_TURLERI: [&str; 2] = ["Çek", "Senet"];
+/// Alınan evrak durumları; ilki başlangıç durumudur.
+pub const ALINAN_DURUM: [&str; 5] = [
+    "Portföyde",
+    "Tahsil edildi",
+    "Ciro edildi",
+    "Karşılıksız",
+    "İade edildi",
+];
+/// Verilen (kendi) evrak durumları; ilki başlangıç durumudur.
+pub const VERILEN_DURUM: [&str; 3] = ["Ödenecek", "Ödendi", "İade alındı"];
+/// Çek veya senet. Alınan: müşteriden alınır (cari alacağı düşer), sonra tahsil edilir (hesaba girer),
+/// bir tedarikçiye ciro edilir (onun borcu düşer) ya da karşılıksız çıkar / iade edilir (alacak geri gelir).
+/// Verilen: tedarikçiye verilir (borç düşer), vadesinde hesaptan ödenir ya da iade alınır.
+#[derive(Clone, Default, Debug)]
+pub struct Evrak {
+    pub id: i64,
+    pub tur: String,
+    pub alinan: bool,
+    pub no: String,
+    pub banka: String,
+    pub borclu: String,
+    pub cari_id: Option<i64>,
+    pub tutar: f64,
+    pub tarih: String,
+    pub vade: String,
+    pub durum: String,
+    pub durum_tarih: String,
+    pub hesap_id: Option<i64>,
+    pub ciro_id: Option<i64>,
+    pub aciklama: String,
+}
+impl Evrak {
+    pub fn acik(&self) -> bool {
+        self.durum == "Portföyde" || self.durum == "Ödenecek"
+    }
+    pub fn belge(&self) -> String {
+        format!("{} {}", self.tur, self.no)
+    }
+}
+
+#[derive(Default)]
+pub struct Veri {
+    pub firma: Firma,
+    pub cariler: Vec<Cari>,
+    pub urunler: Vec<Urun>,
+    pub faturalar: Vec<Fatura>,
+    pub hesaplar: Vec<Hesap>,
+    pub finler: Vec<Fin>,
+    pub giderler: Vec<Gider>,
+    pub duzeltler: Vec<Duzelt>,
+    pub evraklar: Vec<Evrak>,
+}
+impl Veri {
+    pub fn cari(&self, id: i64) -> Option<&Cari> {
+        self.cariler.iter().find(|c| c.id == id)
+    }
+    pub fn urun(&self, id: i64) -> Option<&Urun> {
+        self.urunler.iter().find(|u| u.id == id)
+    }
+    pub fn hesap(&self, id: i64) -> Option<&Hesap> {
+        self.hesaplar.iter().find(|x| x.id == id)
+    }
+    pub fn cari_ad(&self, id: Option<i64>) -> String {
+        id.and_then(|i| self.cari(i))
+            .map(|c| c.unvan.clone())
+            .unwrap_or_else(|| "Peşin".into())
+    }
+    pub fn urun_ad(&self, id: i64) -> String {
+        self.urun(id)
+            .map(|u| u.ad.clone())
+            .unwrap_or_else(|| "?".into())
+    }
+    pub fn hesap_ad(&self, id: i64) -> String {
+        self.hesap(id)
+            .map(|x| x.ad.clone())
+            .unwrap_or_else(|| "?".into())
+    }
+    /// Türüne göre sıradaki fatura numarası (STF-0001 ...).
+    pub fn sonraki_no(&self, t: Tur) -> String {
+        let n = self
+            .faturalar
+            .iter()
+            .filter(|f| f.tur == t)
+            .filter_map(|f| f.no.rsplit('-').next()?.parse::<u32>().ok())
+            .max()
+            .unwrap_or(0);
+        format!("{}-{:04}", t.onek(), n + 1)
+    }
+    pub fn sonraki_kod(on: &str, kodlar: impl Iterator<Item = String>) -> String {
+        let n = kodlar
+            .filter_map(|k| k.strip_prefix(on)?.parse::<u32>().ok())
+            .max()
+            .unwrap_or(0);
+        format!("{on}{:03}", n + 1)
+    }
+}
+
+const SEMA: &str = "
+CREATE TABLE IF NOT EXISTS firma(id INTEGER PRIMARY KEY CHECK(id=1), unvan TEXT, vkn TEXT, vd TEXT, adres TEXT, tel TEXT, eposta TEXT, iban TEXT, logo TEXT);
+CREATE TABLE IF NOT EXISTS cari(id INTEGER PRIMARY KEY, kod TEXT, unvan TEXT NOT NULL, tip TEXT, vkn TEXT, vd TEXT, adres TEXT, tel TEXT, eposta TEXT, vade_gun INTEGER DEFAULT 0, risk REAL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS urun(id INTEGER PRIMARY KEY, kod TEXT, barkod TEXT, ad TEXT NOT NULL, kategori TEXT, birim TEXT, kdv REAL, alis REAL, satis REAL, min_stok REAL);
+CREATE TABLE IF NOT EXISTS hesap(id INTEGER PRIMARY KEY, ad TEXT NOT NULL, tur TEXT, iban TEXT, acilis REAL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS fatura(id INTEGER PRIMARY KEY, no TEXT, tur TEXT NOT NULL, cari_id INTEGER REFERENCES cari(id), tarih TEXT NOT NULL, vade TEXT, aciklama TEXT, hesap_id INTEGER REFERENCES hesap(id));
+CREATE TABLE IF NOT EXISTS satir(id INTEGER PRIMARY KEY, fatura_id INTEGER NOT NULL REFERENCES fatura(id) ON DELETE CASCADE, sira INTEGER, urun_id INTEGER NOT NULL REFERENCES urun(id), miktar REAL, fiyat REAL, isk REAL, kdv REAL);
+CREATE TABLE IF NOT EXISTS fin(id INTEGER PRIMARY KEY, tarih TEXT NOT NULL, tur TEXT NOT NULL, hesap_id INTEGER NOT NULL REFERENCES hesap(id), hedef_id INTEGER REFERENCES hesap(id), cari_id INTEGER REFERENCES cari(id), tutar REAL, aciklama TEXT);
+CREATE TABLE IF NOT EXISTS gider(id INTEGER PRIMARY KEY, tarih TEXT NOT NULL, kategori TEXT, aciklama TEXT, tutar REAL, kdv REAL, hesap_id INTEGER NOT NULL REFERENCES hesap(id));
+CREATE TABLE IF NOT EXISTS duzelt(id INTEGER PRIMARY KEY, urun_id INTEGER NOT NULL REFERENCES urun(id), tarih TEXT NOT NULL, miktar REAL, maliyet REAL, aciklama TEXT);
+CREATE TABLE IF NOT EXISTS evrak(id INTEGER PRIMARY KEY, tur TEXT, alinan INTEGER NOT NULL, no TEXT, banka TEXT, borclu TEXT, cari_id INTEGER REFERENCES cari(id),
+    tutar REAL, tarih TEXT NOT NULL, vade TEXT NOT NULL, durum TEXT, durum_tarih TEXT, hesap_id INTEGER REFERENCES hesap(id), ciro_id INTEGER REFERENCES cari(id), aciklama TEXT);
+CREATE INDEX IF NOT EXISTS satir_fatura ON satir(fatura_id);
+";
+
+pub struct Db {
+    pub c: Connection,
+}
+
+impl Db {
+    pub fn ac(yol: &Path) -> Sonuc<Db> {
+        let c = Connection::open(yol).map_err(h)?;
+        c.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")
+            .map_err(h)?;
+        c.execute_batch(SEMA).map_err(h)?;
+        c.execute("INSERT OR IGNORE INTO firma(id, unvan) VALUES(1, '')", [])
+            .map_err(h)?;
+        if c.query_row("SELECT COUNT(*) FROM hesap", [], |r| r.get::<_, i64>(0))
+            .map_err(h)?
+            == 0
+        {
+            c.execute(
+                "INSERT INTO hesap(ad, tur, iban, acilis) VALUES('Merkez kasa', 'Kasa', '', 0)",
+                [],
+            )
+            .map_err(h)?;
+        }
+        Ok(Db { c })
+    }
+
+    pub fn yukle(&self) -> Sonuc<Veri> {
+        let c = &self.c;
+        let s = |r: &rusqlite::Row, i: usize| -> String {
+            r.get::<_, Option<String>>(i)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+        };
+        let firma = c
+            .query_row(
+                "SELECT unvan, vkn, vd, adres, tel, eposta, iban, logo FROM firma WHERE id=1",
+                [],
+                |r| {
+                    Ok(Firma {
+                        unvan: s(r, 0),
+                        vkn: s(r, 1),
+                        vd: s(r, 2),
+                        adres: s(r, 3),
+                        tel: s(r, 4),
+                        eposta: s(r, 5),
+                        iban: s(r, 6),
+                        logo: s(r, 7),
+                    })
+                },
+            )
+            .map_err(h)?;
+        macro_rules! liste {
+            ($sql:expr, $f:expr) => {{
+                let mut st = c.prepare($sql).map_err(h)?;
+                let v = st
+                    .query_map([], $f)
+                    .map_err(h)?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(h)?;
+                v
+            }};
+        }
+        let cariler = liste!(
+            "SELECT id, kod, unvan, tip, vkn, vd, adres, tel, eposta, vade_gun, risk FROM cari ORDER BY unvan COLLATE NOCASE",
+            |r| Ok(Cari {
+                id: r.get(0)?,
+                kod: s(r, 1),
+                unvan: s(r, 2),
+                tip: s(r, 3),
+                vkn: s(r, 4),
+                vd: s(r, 5),
+                adres: s(r, 6),
+                tel: s(r, 7),
+                eposta: s(r, 8),
+                vade_gun: r.get(9)?,
+                risk: r.get(10)?
+            })
+        );
+        let urunler = liste!(
+            "SELECT id, kod, barkod, ad, kategori, birim, kdv, alis, satis, min_stok FROM urun ORDER BY ad COLLATE NOCASE",
+            |r| Ok(Urun {
+                id: r.get(0)?,
+                kod: s(r, 1),
+                barkod: s(r, 2),
+                ad: s(r, 3),
+                kategori: s(r, 4),
+                birim: s(r, 5),
+                kdv: r.get(6)?,
+                alis: r.get(7)?,
+                satis: r.get(8)?,
+                min_stok: r.get(9)?
+            })
+        );
+        let hesaplar = liste!(
+            "SELECT id, ad, tur, iban, acilis FROM hesap ORDER BY id",
+            |r| Ok(Hesap {
+                id: r.get(0)?,
+                ad: s(r, 1),
+                tur: s(r, 2),
+                iban: s(r, 3),
+                acilis: r.get(4)?
+            })
+        );
+        let mut faturalar = liste!(
+            "SELECT id, no, tur, cari_id, tarih, vade, aciklama, hesap_id FROM fatura ORDER BY tarih, id",
+            |r| Ok(Fatura {
+                id: r.get(0)?,
+                no: s(r, 1),
+                tur: Tur::coz(&s(r, 2)),
+                cari_id: r.get(3)?,
+                tarih: s(r, 4),
+                vade: s(r, 5),
+                aciklama: s(r, 6),
+                hesap_id: r.get(7)?,
+                satirlar: vec![]
+            })
+        );
+        let satirlar: Vec<(i64, Satir)> = liste!(
+            "SELECT fatura_id, urun_id, miktar, fiyat, isk, kdv FROM satir ORDER BY fatura_id, sira",
+            |r| Ok((
+                r.get(0)?,
+                Satir {
+                    urun_id: r.get(1)?,
+                    miktar: r.get(2)?,
+                    fiyat: r.get(3)?,
+                    isk: r.get(4)?,
+                    kdv: r.get(5)?
+                }
+            ))
+        );
+        let idx: std::collections::HashMap<i64, usize> = faturalar
+            .iter()
+            .enumerate()
+            .map(|(i, f)| (f.id, i))
+            .collect();
+        for (fid, st) in satirlar {
+            if let Some(&i) = idx.get(&fid) {
+                faturalar[i].satirlar.push(st);
+            }
+        }
+        let finler = liste!(
+            "SELECT id, tarih, tur, hesap_id, hedef_id, cari_id, tutar, aciklama FROM fin ORDER BY tarih, id",
+            |r| Ok(Fin {
+                id: r.get(0)?,
+                tarih: s(r, 1),
+                tur: s(r, 2),
+                hesap_id: r.get(3)?,
+                hedef_id: r.get(4)?,
+                cari_id: r.get(5)?,
+                tutar: r.get(6)?,
+                aciklama: s(r, 7)
+            })
+        );
+        let giderler = liste!(
+            "SELECT id, tarih, kategori, aciklama, tutar, kdv, hesap_id FROM gider ORDER BY tarih, id",
+            |r| Ok(Gider {
+                id: r.get(0)?,
+                tarih: s(r, 1),
+                kategori: s(r, 2),
+                aciklama: s(r, 3),
+                tutar: r.get(4)?,
+                kdv: r.get(5)?,
+                hesap_id: r.get(6)?
+            })
+        );
+        let duzeltler = liste!(
+            "SELECT id, urun_id, tarih, miktar, maliyet, aciklama FROM duzelt ORDER BY tarih, id",
+            |r| Ok(Duzelt {
+                id: r.get(0)?,
+                urun_id: r.get(1)?,
+                tarih: s(r, 2),
+                miktar: r.get(3)?,
+                maliyet: r.get(4)?,
+                aciklama: s(r, 5)
+            })
+        );
+        let evraklar = liste!(
+            "SELECT id, tur, alinan, no, banka, borclu, cari_id, tutar, tarih, vade, durum, durum_tarih, hesap_id, ciro_id, aciklama FROM evrak ORDER BY vade, id",
+            |r| Ok(Evrak {
+                id: r.get(0)?,
+                tur: s(r, 1),
+                alinan: r.get::<_, i64>(2)? != 0,
+                no: s(r, 3),
+                banka: s(r, 4),
+                borclu: s(r, 5),
+                cari_id: r.get(6)?,
+                tutar: r.get(7)?,
+                tarih: s(r, 8),
+                vade: s(r, 9),
+                durum: s(r, 10),
+                durum_tarih: s(r, 11),
+                hesap_id: r.get(12)?,
+                ciro_id: r.get(13)?,
+                aciklama: s(r, 14)
+            })
+        );
+        Ok(Veri {
+            firma,
+            cariler,
+            urunler,
+            faturalar,
+            hesaplar,
+            finler,
+            giderler,
+            duzeltler,
+            evraklar,
+        })
+    }
+
+    /// id == 0 ise ekler, değilse günceller. Yeni id'yi döndürür.
+    fn kaydet(
+        &self,
+        id: i64,
+        tablo: &str,
+        alanlar: &[&str],
+        degerler: &[&dyn rusqlite::ToSql],
+    ) -> Sonuc<i64> {
+        if id == 0 {
+            let sql = format!(
+                "INSERT INTO {tablo}({}) VALUES({})",
+                alanlar.join(","),
+                vec!["?"; alanlar.len()].join(",")
+            );
+            self.c.execute(&sql, degerler).map_err(h)?;
+            Ok(self.c.last_insert_rowid())
+        } else {
+            let sql = format!(
+                "UPDATE {tablo} SET {} WHERE id={id}",
+                alanlar
+                    .iter()
+                    .map(|a| format!("{a}=?"))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            );
+            self.c.execute(&sql, degerler).map_err(h)?;
+            Ok(id)
+        }
+    }
+    pub fn sil(&self, tablo: &str, id: i64) -> Sonuc<()> {
+        self.c
+            .execute(&format!("DELETE FROM {tablo} WHERE id=?"), [id])
+            .map(|_| ())
+            .map_err(|e| {
+                if e.to_string().contains("FOREIGN KEY") {
+                    "Bu kayda bağlı işlemler var; önce onları silin.".into()
+                } else {
+                    h(e)
+                }
+            })
+    }
+
+    pub fn firma(&self, f: &Firma) -> Sonuc<()> {
+        self.c.execute("UPDATE firma SET unvan=?, vkn=?, vd=?, adres=?, tel=?, eposta=?, iban=?, logo=? WHERE id=1",
+            params![f.unvan, f.vkn, f.vd, f.adres, f.tel, f.eposta, f.iban, f.logo]).map(|_| ()).map_err(h)
+    }
+    pub fn cari(&self, x: &Cari) -> Sonuc<i64> {
+        self.kaydet(
+            x.id,
+            "cari",
+            &[
+                "kod", "unvan", "tip", "vkn", "vd", "adres", "tel", "eposta", "vade_gun", "risk",
+            ],
+            params![
+                x.kod, x.unvan, x.tip, x.vkn, x.vd, x.adres, x.tel, x.eposta, x.vade_gun, x.risk
+            ],
+        )
+    }
+    pub fn urun(&self, x: &Urun) -> Sonuc<i64> {
+        self.kaydet(
+            x.id,
+            "urun",
+            &[
+                "kod", "barkod", "ad", "kategori", "birim", "kdv", "alis", "satis", "min_stok",
+            ],
+            params![
+                x.kod, x.barkod, x.ad, x.kategori, x.birim, x.kdv, x.alis, x.satis, x.min_stok
+            ],
+        )
+    }
+    pub fn hesap(&self, x: &Hesap) -> Sonuc<i64> {
+        self.kaydet(
+            x.id,
+            "hesap",
+            &["ad", "tur", "iban", "acilis"],
+            params![x.ad, x.tur, x.iban, x.acilis],
+        )
+    }
+    pub fn fin(&self, x: &Fin) -> Sonuc<i64> {
+        self.kaydet(
+            x.id,
+            "fin",
+            &[
+                "tarih", "tur", "hesap_id", "hedef_id", "cari_id", "tutar", "aciklama",
+            ],
+            params![
+                x.tarih, x.tur, x.hesap_id, x.hedef_id, x.cari_id, x.tutar, x.aciklama
+            ],
+        )
+    }
+    pub fn gider(&self, x: &Gider) -> Sonuc<i64> {
+        self.kaydet(
+            x.id,
+            "gider",
+            &["tarih", "kategori", "aciklama", "tutar", "kdv", "hesap_id"],
+            params![x.tarih, x.kategori, x.aciklama, x.tutar, x.kdv, x.hesap_id],
+        )
+    }
+    pub fn evrak(&self, x: &Evrak) -> Sonuc<i64> {
+        self.kaydet(
+            x.id,
+            "evrak",
+            &[
+                "tur",
+                "alinan",
+                "no",
+                "banka",
+                "borclu",
+                "cari_id",
+                "tutar",
+                "tarih",
+                "vade",
+                "durum",
+                "durum_tarih",
+                "hesap_id",
+                "ciro_id",
+                "aciklama",
+            ],
+            params![
+                x.tur,
+                x.alinan as i64,
+                x.no,
+                x.banka,
+                x.borclu,
+                x.cari_id,
+                x.tutar,
+                x.tarih,
+                x.vade,
+                x.durum,
+                x.durum_tarih,
+                x.hesap_id,
+                x.ciro_id,
+                x.aciklama
+            ],
+        )
+    }
+    pub fn duzelt(&self, x: &Duzelt) -> Sonuc<i64> {
+        self.kaydet(
+            x.id,
+            "duzelt",
+            &["urun_id", "tarih", "miktar", "maliyet", "aciklama"],
+            params![x.urun_id, x.tarih, x.miktar, x.maliyet, x.aciklama],
+        )
+    }
+    /// Fatura başlığı ve satırları tek işlemde (transaction) yazılır.
+    pub fn fatura(&mut self, f: &Fatura) -> Sonuc<i64> {
+        let tx = self.c.transaction().map_err(h)?;
+        let id = if f.id == 0 {
+            tx.execute("INSERT INTO fatura(no, tur, cari_id, tarih, vade, aciklama, hesap_id) VALUES(?,?,?,?,?,?,?)",
+                params![f.no, f.tur.kod(), f.cari_id, f.tarih, f.vade, f.aciklama, f.hesap_id]).map_err(h)?;
+            tx.last_insert_rowid()
+        } else {
+            tx.execute("UPDATE fatura SET no=?, tur=?, cari_id=?, tarih=?, vade=?, aciklama=?, hesap_id=? WHERE id=?",
+                params![f.no, f.tur.kod(), f.cari_id, f.tarih, f.vade, f.aciklama, f.hesap_id, f.id]).map_err(h)?;
+            tx.execute("DELETE FROM satir WHERE fatura_id=?", [f.id])
+                .map_err(h)?;
+            f.id
+        };
+        for (i, s) in f.satirlar.iter().enumerate() {
+            tx.execute("INSERT INTO satir(fatura_id, sira, urun_id, miktar, fiyat, isk, kdv) VALUES(?,?,?,?,?,?,?)",
+                params![id, i as i64, s.urun_id, s.miktar, s.fiyat, s.isk, s.kdv]).map_err(h)?;
+        }
+        tx.commit().map_err(h)?;
+        Ok(id)
+    }
+    /// Veritabanının tutarlı bir kopyasını alır (açıkken de güvenli).
+    pub fn yedekle(&self, hedef: &Path) -> Sonuc<()> {
+        let _ = std::fs::remove_file(hedef);
+        self.c
+            .execute("VACUUM INTO ?", [hedef.to_string_lossy()])
+            .map(|_| ())
+            .map_err(h)
+    }
+
+    /// Örnek veri modu (yalnız geliştirme sürümü) boş veritabanını doldurmadan önce bakar.
+    #[cfg(debug_assertions)]
+    pub fn bos_mu(&self) -> bool {
+        use rusqlite::OptionalExtension;
+        self.c
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM urun) + (SELECT COUNT(*) FROM cari)",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .unwrap_or(0)
+            == 0
+    }
+}

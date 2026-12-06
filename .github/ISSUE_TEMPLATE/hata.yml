@@ -1,0 +1,40 @@
+name: Hata bildirimi
+description: Programda beklenmeyen bir davranış veya hata bildirin
+labels: [hata]
+body:
+  - type: markdown
+    attributes:
+      value: Ekran görüntüsü paylaşırken gerçek müşteri adlarını, vergi numaralarını ve tutarları gizleyin.
+  - type: textarea
+    id: adimlar
+    attributes:
+      label: Ne yaptınız?
+      description: Hatayı yeniden oluşturmak için adım adım yazın.
+      placeholder: "1. Faturalar ekranına girdim\n2. F2'ye bastım\n3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: beklenen
+    attributes:
+      label: Ne olmasını bekliyordunuz, ne oldu?
+    validations:
+      required: true
+  - type: input
+    id: surum
+    attributes:
+      label: Sürüm
+      description: Ayarlar → Hakkında bölümünde yazar.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: sistem
+    attributes:
+      label: İşletim sistemi
+      options: [Windows, Linux]
+    validations:
+      required: true
+  - type: textarea
+    id: ek
+    attributes:
+      label: Ekran görüntüsü veya ek bilgi

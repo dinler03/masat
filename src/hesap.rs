@@ -1,0 +1,454 @@
+//! Bellekteki `Veri` üzerinden türetilen değerler: stok, maliyet, kâr, bakiyeler, açık kalemler, KDV.
+//! Stok ve bakiyeler hiçbir yerde saklanmaz; her zaman hareketlerden yeniden hesaplanır.
+use crate::db::*;
+use crate::util::*;
+use std::collections::HashMap;
+
+/// Ekranların her karede yeniden hesaplamaması için önbellek; veri her değiştiğinde yenilenir.
+#[derive(Default)]
+pub struct Ozet {
+    /// urun -> (miktar, stok değeri). Ortalama maliyet = değer / miktar.
+    pub stok: HashMap<i64, (f64, f64)>,
+    pub cari: HashMap<i64, f64>,
+    pub hesap: HashMap<i64, f64>,
+}
+impl Ozet {
+    pub fn hesapla(v: &Veri) -> Ozet {
+        let (stok, _) = maliyet(v, "", "");
+        let mut cari = HashMap::new();
+        for c in &v.cariler {
+            cari.insert(c.id, cari_olaylar(v, c.id).iter().map(|o| o.tutar).sum());
+        }
+        let mut hesap = HashMap::new();
+        for x in &v.hesaplar {
+            hesap.insert(
+                x.id,
+                x.acilis + hesap_olaylar(v, x.id).iter().map(|o| o.tutar).sum::<f64>(),
+            );
+        }
+        Ozet { stok, cari, hesap }
+    }
+    pub fn miktar(&self, u: i64) -> f64 {
+        self.stok.get(&u).map_or(0.0, |x| x.0)
+    }
+    pub fn ort(&self, u: i64) -> f64 {
+        self.stok
+            .get(&u)
+            .map_or(0.0, |x| if x.0 > 1e-9 { x.1 / x.0 } else { 0.0 })
+    }
+    pub fn deger(&self, u: i64) -> f64 {
+        self.stok.get(&u).map_or(0.0, |x| x.1.max(0.0))
+    }
+    pub fn bakiye(&self, c: i64) -> f64 {
+        self.cari.get(&c).copied().unwrap_or(0.0)
+    }
+    pub fn kasa(&self, h: i64) -> f64 {
+        self.hesap.get(&h).copied().unwrap_or(0.0)
+    }
+}
+
+pub struct StokOlay {
+    pub tarih: String,
+    pub urun_id: i64,
+    pub miktar: f64,
+    pub birim_fiyat: f64,
+    pub belge: String,
+    pub tur: &'static str,
+    pub cari: String,
+    pub fatura: Option<Tur>,
+}
+/// Tüm stok hareketleri, tarih sırasıyla. miktar işaretlidir (+ giriş).
+pub fn stok_olaylar(v: &Veri) -> Vec<StokOlay> {
+    let mut o = vec![];
+    for f in &v.faturalar {
+        for s in &f.satirlar {
+            o.push(StokOlay {
+                tarih: f.tarih.clone(),
+                urun_id: s.urun_id,
+                miktar: f.tur.stok() * s.miktar,
+                birim_fiyat: if s.miktar != 0.0 {
+                    s.net() / s.miktar
+                } else {
+                    0.0
+                },
+                belge: f.no.clone(),
+                tur: f.tur.kisa(),
+                cari: v.cari_ad(f.cari_id),
+                fatura: Some(f.tur),
+            });
+        }
+    }
+    for d in &v.duzeltler {
+        o.push(StokOlay {
+            tarih: d.tarih.clone(),
+            urun_id: d.urun_id,
+            miktar: d.miktar,
+            birim_fiyat: d.maliyet,
+            belge: String::new(),
+            tur: if d.miktar >= 0.0 {
+                "Giriş"
+            } else {
+                "Çıkış"
+            },
+            cari: d.aciklama.clone(),
+            fatura: None,
+        });
+    }
+    o.sort_by(|a, b| a.tarih.cmp(&b.tarih));
+    o
+}
+
+#[derive(Default, Clone)]
+pub struct KarSatir {
+    pub urun_id: i64,
+    pub miktar: f64,
+    pub ciro: f64,
+    pub maliyet: f64,
+}
+
+/// Hareketli ortalama maliyetle stok değerini ve [bas, bit] aralığındaki satış kârını hesaplar.
+/// Alış ve maliyetli girişler ortalamayı günceller; satış, iade ve fire o anki ortalamadan düşülür.
+/// Alış iadesi kendi fiyatından düşülür.
+pub fn maliyet(
+    v: &Veri,
+    bas: &str,
+    bit: &str,
+) -> (HashMap<i64, (f64, f64)>, HashMap<i64, KarSatir>) {
+    let mut st: HashMap<i64, (f64, f64)> = HashMap::new();
+    let mut son_ort: HashMap<i64, f64> = HashMap::new();
+    let mut kar: HashMap<i64, KarSatir> = HashMap::new();
+    for o in stok_olaylar(v) {
+        let e = st.entry(o.urun_id).or_insert((0.0, 0.0));
+        let ort = if e.0 > 1e-9 {
+            e.1 / e.0
+        } else {
+            *son_ort.get(&o.urun_id).unwrap_or(&o.birim_fiyat)
+        };
+        let q = o.miktar.abs();
+        match o.fatura {
+            Some(Tur::Alis) => {
+                e.0 += q;
+                e.1 += q * o.birim_fiyat;
+            }
+            Some(Tur::AlisIade) => {
+                e.0 -= q;
+                e.1 -= q * o.birim_fiyat;
+            }
+            None if o.miktar > 0.0 && o.birim_fiyat > 0.0 => {
+                e.0 += q;
+                e.1 += q * o.birim_fiyat;
+            }
+            _ => {
+                // Satış, satış iadesi, maliyetsiz giriş veya fire: o anki ortalamadan.
+                e.0 += o.miktar;
+                e.1 += o.miktar * ort;
+                if let Some(t @ (Tur::Satis | Tur::SatisIade)) = o.fatura {
+                    if aralikta(&o.tarih, bas, bit) {
+                        let k = kar.entry(o.urun_id).or_insert(KarSatir {
+                            urun_id: o.urun_id,
+                            ..Default::default()
+                        });
+                        let y = if t == Tur::Satis { 1.0 } else { -1.0 };
+                        k.miktar += y * q;
+                        k.ciro += y * q * o.birim_fiyat;
+                        k.maliyet += y * q * ort;
+                    }
+                }
+            }
+        }
+        if e.0 > 1e-9 {
+            son_ort.insert(o.urun_id, e.1 / e.0);
+        } else {
+            e.1 = 0.0;
+        }
+    }
+    (st, kar)
+}
+
+pub struct CariOlay {
+    pub tarih: String,
+    pub vade: String,
+    pub belge: String,
+    pub aciklama: String,
+    pub tutar: f64,
+}
+/// Cari hesap hareketleri. İşaret: + müşteri bize borçlanır (satış, tediye), - biz borçlanırız / tahsil ederiz.
+pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
+    let mut o = vec![];
+    for f in v.faturalar.iter().filter(|f| f.cari_id == Some(cid)) {
+        let t = f.tur.yon() * f.toplam();
+        let vade = if f.vade.is_empty() {
+            f.tarih.clone()
+        } else {
+            f.vade.clone()
+        };
+        o.push(CariOlay {
+            tarih: f.tarih.clone(),
+            vade,
+            belge: f.no.clone(),
+            aciklama: f.tur.ad().into(),
+            tutar: t,
+        });
+        if let Some(h) = f.hesap_id {
+            o.push(CariOlay {
+                tarih: f.tarih.clone(),
+                vade: f.tarih.clone(),
+                belge: f.no.clone(),
+                aciklama: format!("Peşin ({})", v.hesap_ad(h)),
+                tutar: -t,
+            });
+        }
+    }
+    for x in v.finler.iter().filter(|x| x.cari_id == Some(cid)) {
+        let t = if x.tur == "Tahsilat" {
+            -x.tutar
+        } else {
+            x.tutar
+        };
+        let ac = if x.aciklama.is_empty() {
+            format!("{} ({})", x.tur, v.hesap_ad(x.hesap_id))
+        } else {
+            format!("{}: {}", x.tur, x.aciklama)
+        };
+        o.push(CariOlay {
+            tarih: x.tarih.clone(),
+            vade: x.tarih.clone(),
+            belge: format!(
+                "{}-{}",
+                if x.tur == "Tahsilat" { "THS" } else { "TDY" },
+                x.id
+            ),
+            aciklama: ac,
+            tutar: t,
+        });
+    }
+    for e in &v.evraklar {
+        let b = e.belge();
+        if e.cari_id == Some(cid) {
+            if e.alinan {
+                o.push(CariOlay {
+                    tarih: e.tarih.clone(),
+                    vade: e.tarih.clone(),
+                    belge: b.clone(),
+                    aciklama: format!("Alınan {} (vade {})", kucuk(&e.tur), tarih(&e.vade)),
+                    tutar: -e.tutar,
+                });
+                if e.durum == "Karşılıksız" || e.durum == "İade edildi" {
+                    o.push(CariOlay {
+                        tarih: e.durum_tarih.clone(),
+                        vade: e.durum_tarih.clone(),
+                        belge: b.clone(),
+                        aciklama: format!("{} {}", e.tur, kucuk(&e.durum)),
+                        tutar: e.tutar,
+                    });
+                }
+            } else {
+                o.push(CariOlay {
+                    tarih: e.tarih.clone(),
+                    vade: e.tarih.clone(),
+                    belge: b.clone(),
+                    aciklama: format!("Verilen {} (vade {})", kucuk(&e.tur), tarih(&e.vade)),
+                    tutar: e.tutar,
+                });
+                if e.durum == "İade alındı" {
+                    o.push(CariOlay {
+                        tarih: e.durum_tarih.clone(),
+                        vade: e.durum_tarih.clone(),
+                        belge: b.clone(),
+                        aciklama: format!("{} iade alındı", e.tur),
+                        tutar: -e.tutar,
+                    });
+                }
+            }
+        }
+        if e.alinan && e.durum == "Ciro edildi" && e.ciro_id == Some(cid) {
+            o.push(CariOlay {
+                tarih: e.durum_tarih.clone(),
+                vade: e.durum_tarih.clone(),
+                belge: b,
+                aciklama: format!("Ciro edilen {} (vade {})", kucuk(&e.tur), tarih(&e.vade)),
+                tutar: e.tutar,
+            });
+        }
+    }
+    o.sort_by(|a, b| a.tarih.cmp(&b.tarih));
+    o
+}
+
+/// Vadesi bekleyen çek ve senetler, açık kalem biçiminde (alacak = alınan, portföyde).
+pub fn evrak_kalemleri(v: &Veri) -> Vec<AcikKalem> {
+    v.evraklar
+        .iter()
+        .filter(|e| e.acik())
+        .map(|e| AcikKalem {
+            cari_id: e.cari_id.unwrap_or(0),
+            vade: e.vade.clone(),
+            belge: e.belge(),
+            kalan: e.tutar,
+            alacak: e.alinan,
+        })
+        .collect()
+}
+
+pub struct HesapOlay {
+    pub tarih: String,
+    pub tur: String,
+    pub aciklama: String,
+    pub tutar: f64,
+}
+pub fn hesap_olaylar(v: &Veri, hid: i64) -> Vec<HesapOlay> {
+    let mut o = vec![];
+    for f in v.faturalar.iter().filter(|f| f.hesap_id == Some(hid)) {
+        o.push(HesapOlay {
+            tarih: f.tarih.clone(),
+            tur: f.tur.kisa().into(),
+            aciklama: format!("{} {}", f.no, v.cari_ad(f.cari_id)),
+            tutar: f.tur.yon() * f.toplam(),
+        });
+    }
+    for x in &v.finler {
+        let (t, ac) = match x.tur.as_str() {
+            "Tahsilat" if x.hesap_id == hid => (x.tutar, v.cari_ad(x.cari_id)),
+            "Tediye" if x.hesap_id == hid => (-x.tutar, v.cari_ad(x.cari_id)),
+            "Virman" if x.hesap_id == hid => (
+                -x.tutar,
+                format!(
+                    "{} hesabına",
+                    x.hedef_id.map(|h| v.hesap_ad(h)).unwrap_or_default()
+                ),
+            ),
+            "Virman" if x.hedef_id == Some(hid) => {
+                (x.tutar, format!("{} hesabından", v.hesap_ad(x.hesap_id)))
+            }
+            _ => continue,
+        };
+        let ac = if x.aciklama.is_empty() {
+            ac
+        } else {
+            format!("{ac} · {}", x.aciklama)
+        };
+        o.push(HesapOlay {
+            tarih: x.tarih.clone(),
+            tur: x.tur.clone(),
+            aciklama: ac,
+            tutar: t,
+        });
+    }
+    for e in v.evraklar.iter().filter(|e| e.hesap_id == Some(hid)) {
+        let t = match (e.alinan, e.durum.as_str()) {
+            (true, "Tahsil edildi") => e.tutar,
+            (false, "Ödendi") => -e.tutar,
+            _ => continue,
+        };
+        o.push(HesapOlay {
+            tarih: e.durum_tarih.clone(),
+            tur: if t > 0.0 {
+                "Tahsilat".into()
+            } else {
+                "Tediye".into()
+            },
+            aciklama: format!("{} {}", e.belge(), v.cari_ad(e.cari_id)),
+            tutar: t,
+        });
+    }
+    for g in v.giderler.iter().filter(|g| g.hesap_id == hid) {
+        o.push(HesapOlay {
+            tarih: g.tarih.clone(),
+            tur: "Gider".into(),
+            aciklama: format!("{} {}", g.kategori, g.aciklama),
+            tutar: -g.tutar,
+        });
+    }
+    o.sort_by(|a, b| a.tarih.cmp(&b.tarih));
+    o
+}
+
+pub struct AcikKalem {
+    pub cari_id: i64,
+    pub vade: String,
+    pub belge: String,
+    pub kalan: f64,
+    pub alacak: bool,
+}
+/// Ödenmemiş kalemler (FIFO): bakiye yönündeki belgelere karşı taraftaki ödemeler en eskiden başlayarak mahsup edilir.
+/// alacak = true: müşteri bize borçlu; false: biz tedarikçiye borçluyuz.
+pub fn acik_kalemler(v: &Veri, cid: i64) -> Vec<AcikKalem> {
+    let ol = cari_olaylar(v, cid);
+    let net: f64 = ol.iter().map(|o| o.tutar).sum();
+    if net.abs() < 0.005 {
+        return vec![];
+    }
+    let alacak = net > 0.0;
+    let mut karsi: f64 = ol
+        .iter()
+        .filter(|o| (o.tutar > 0.0) != alacak)
+        .map(|o| o.tutar.abs())
+        .sum();
+    let mut kalemler: Vec<&CariOlay> = ol.iter().filter(|o| (o.tutar > 0.0) == alacak).collect();
+    kalemler.sort_by(|a, b| a.vade.cmp(&b.vade));
+    let mut sonuc = vec![];
+    for k in kalemler {
+        let t = k.tutar.abs();
+        let d = t.min(karsi);
+        karsi -= d;
+        if t - d > 0.005 {
+            sonuc.push(AcikKalem {
+                cari_id: cid,
+                vade: k.vade.clone(),
+                belge: k.belge.clone(),
+                kalan: t - d,
+                alacak,
+            });
+        }
+    }
+    sonuc
+}
+pub fn tum_acik_kalemler(v: &Veri) -> Vec<AcikKalem> {
+    let mut o: Vec<AcikKalem> = v
+        .cariler
+        .iter()
+        .flat_map(|c| acik_kalemler(v, c.id))
+        .collect();
+    o.sort_by(|a, b| a.vade.cmp(&b.vade));
+    o
+}
+/// Vadeden bu yana geçen gün (negatifse vadeye kalan gün).
+pub fn gecikme(vade: &str) -> i64 {
+    gun(&bugun()) - gun(vade)
+}
+pub fn vade_metni(vade: &str) -> String {
+    match gecikme(vade) {
+        0 => "Bugün".into(),
+        g if g > 0 => format!("{g} gün geçti"),
+        g => format!("{} gün var", -g),
+    }
+}
+
+/// (oran -> matrah, oran -> KDV) çiftleri: hesaplanan (satış) ve indirilecek (alış + gider).
+pub type KdvTablo = std::collections::BTreeMap<i64, (f64, f64)>;
+pub fn kdv(v: &Veri, bas: &str, bit: &str) -> (KdvTablo, KdvTablo) {
+    let (mut hes, mut ind) = (KdvTablo::new(), KdvTablo::new());
+    for f in v.faturalar.iter().filter(|f| aralikta(&f.tarih, bas, bit)) {
+        let (tab, y) = match f.tur {
+            Tur::Satis => (&mut hes, 1.0),
+            Tur::SatisIade => (&mut hes, -1.0),
+            Tur::Alis => (&mut ind, 1.0),
+            Tur::AlisIade => (&mut ind, -1.0),
+        };
+        for s in &f.satirlar {
+            let e = tab.entry(s.kdv.round() as i64).or_default();
+            e.0 += y * s.net();
+            e.1 += y * s.kdv_tutar();
+        }
+    }
+    for g in v
+        .giderler
+        .iter()
+        .filter(|g| aralikta(&g.tarih, bas, bit) && g.kdv > 0.0)
+    {
+        let e = ind.entry(g.kdv.round() as i64).or_default();
+        e.0 += g.tutar - g.kdv_tutar();
+        e.1 += g.kdv_tutar();
+    }
+    (hes, ind)
+}

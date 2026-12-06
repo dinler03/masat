@@ -1,0 +1,23 @@
+name: Özellik önerisi
+description: Yeni bir özellik veya iyileştirme önerin
+labels: [öneri]
+body:
+  - type: textarea
+    id: ihtiyac
+    attributes:
+      label: Hangi işi kolaylaştıracak?
+      description: Bugün bu işi nasıl yapıyorsunuz, nerede zorlanıyorsunuz?
+    validations:
+      required: true
+  - type: textarea
+    id: oneri
+    attributes:
+      label: Önerdiğiniz çözüm
+      description: Programda nasıl görünmesini ve çalışmasını istersiniz?
+    validations:
+      required: true
+  - type: textarea
+    id: ek
+    attributes:
+      label: Ek bilgi
+      description: Örnek belge, ekran görüntüsü veya benzer programlardan örnek.

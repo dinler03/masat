@@ -1,0 +1,18 @@
+# Rust derleme çıktıları (cargo build ile yeniden üretilir)
+/target/
+
+# Hazır programlar GitHub Releases üzerinden dağıtılır, depoya eklenmez
+/dagitim/
+
+# Yerel veri ve geçici dosyalar
+*.db
+*.db-wal
+*.db-shm
+*.tmp
+
+# Editör ve sistem dosyaları
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

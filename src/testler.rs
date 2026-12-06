@@ -1,0 +1,340 @@
+//! Hesap mantığı, veritabanı ve PDF testleri. Çalıştır: cargo test
+use crate::db::*;
+use crate::hesap::*;
+use crate::util::*;
+
+fn db() -> Db {
+    Db::ac(std::path::Path::new(":memory:")).unwrap()
+}
+fn satir(u: i64, m: f64, f: f64, kdv: f64) -> Satir {
+    Satir {
+        urun_id: u,
+        miktar: m,
+        fiyat: f,
+        isk: 0.0,
+        kdv,
+    }
+}
+
+/// Ürün, müşteri, tedarikçi ve kasa ile örnek veri kurar.
+fn kur() -> (Db, i64, i64, i64, i64) {
+    let mut d = db();
+    let u = d
+        .urun(&Urun {
+            kod: "U001".into(),
+            ad: "Dana but".into(),
+            birim: "Kilogram".into(),
+            kdv: 1.0,
+            ..Default::default()
+        })
+        .unwrap();
+    let m = d
+        .cari(&Cari {
+            unvan: "Öztürk Kasap".into(),
+            vade_gun: 30,
+            ..Default::default()
+        })
+        .unwrap();
+    let t = d
+        .cari(&Cari {
+            unvan: "Ak Besi".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let kasa = d.yukle().unwrap().hesaplar[0].id;
+    // 100 kg x 300 ve 100 kg x 400 alış (ort. 350), 50 kg x 500 satış.
+    d.fatura(&Fatura {
+        no: "ALF-0001".into(),
+        tur: Tur::Alis,
+        cari_id: Some(t),
+        tarih: "2026-01-01".into(),
+        vade: "2026-01-01".into(),
+        satirlar: vec![satir(u, 100.0, 300.0, 1.0)],
+        ..Default::default()
+    })
+    .unwrap();
+    d.fatura(&Fatura {
+        no: "ALF-0002".into(),
+        tur: Tur::Alis,
+        cari_id: None,
+        hesap_id: Some(kasa),
+        tarih: "2026-01-02".into(),
+        satirlar: vec![satir(u, 100.0, 400.0, 1.0)],
+        ..Default::default()
+    })
+    .unwrap();
+    d.fatura(&Fatura {
+        no: "STF-0001".into(),
+        tur: Tur::Satis,
+        cari_id: Some(m),
+        tarih: "2026-01-03".into(),
+        vade: "2026-02-02".into(),
+        satirlar: vec![satir(u, 50.0, 500.0, 1.0)],
+        ..Default::default()
+    })
+    .unwrap();
+    (d, u, m, t, kasa)
+}
+
+#[test]
+fn maliyet_ve_kar() {
+    let (d, u, ..) = kur();
+    let v = d.yukle().unwrap();
+    let oz = Ozet::hesapla(&v);
+    assert_eq!(oz.miktar(u), 150.0);
+    assert!((oz.ort(u) - 350.0).abs() < 1e-9);
+    let (_, kar) = maliyet(&v, "", "");
+    assert_eq!(kar[&u].ciro, 25000.0);
+    assert!((kar[&u].maliyet - 17500.0).abs() < 1e-9);
+    let (_, o) = crate::rapor::kar_zarar(&v, "", "");
+    assert!((o.brut() - 7500.0).abs() < 1e-9);
+}
+
+#[test]
+fn iade_kar_ve_stogu_geri_alir() {
+    let (mut d, u, m, ..) = kur();
+    d.fatura(&Fatura {
+        no: "SIF-0001".into(),
+        tur: Tur::SatisIade,
+        cari_id: Some(m),
+        tarih: "2026-01-04".into(),
+        satirlar: vec![satir(u, 10.0, 500.0, 1.0)],
+        ..Default::default()
+    })
+    .unwrap();
+    let v = d.yukle().unwrap();
+    assert_eq!(Ozet::hesapla(&v).miktar(u), 160.0);
+    let (_, o) = crate::rapor::kar_zarar(&v, "", "");
+    assert!((o.ciro - 20000.0).abs() < 1e-9 && (o.brut() - 6000.0).abs() < 1e-9);
+}
+
+#[test]
+fn cari_bakiye_ve_kasa() {
+    let (d, _, m, t, kasa) = kur();
+    let v = d.yukle().unwrap();
+    let oz = Ozet::hesapla(&v);
+    // Satış 25.000 + %1 KDV = 25.250 alacak; alış 30.000 + %1 = 30.300 borç.
+    assert!((oz.bakiye(m) - 25250.0).abs() < 1e-6);
+    assert!((oz.bakiye(t) + 30300.0).abs() < 1e-6);
+    // Peşin alış kasadan düşer.
+    assert!((oz.kasa(kasa) + 40400.0).abs() < 1e-6);
+    d.fin(&Fin {
+        tarih: "2026-01-10".into(),
+        tur: "Tahsilat".into(),
+        hesap_id: kasa,
+        cari_id: Some(m),
+        tutar: 10000.0,
+        ..Default::default()
+    })
+    .unwrap();
+    let v = d.yukle().unwrap();
+    let oz = Ozet::hesapla(&v);
+    assert!((oz.bakiye(m) - 15250.0).abs() < 1e-6);
+    assert!((oz.kasa(kasa) + 30400.0).abs() < 1e-6);
+}
+
+#[test]
+fn acik_kalemler_fifo() {
+    let (mut d, u, m, _, kasa) = kur();
+    d.fatura(&Fatura {
+        no: "STF-0002".into(),
+        tur: Tur::Satis,
+        cari_id: Some(m),
+        tarih: "2026-01-05".into(),
+        vade: "2026-03-01".into(),
+        satirlar: vec![satir(u, 10.0, 100.0, 0.0)],
+        ..Default::default()
+    })
+    .unwrap();
+    // 25.250 + 1.000 borç; 26.000 tahsilat -> yalnız ikinci faturadan 250 açık kalmalı.
+    d.fin(&Fin {
+        tarih: "2026-01-20".into(),
+        tur: "Tahsilat".into(),
+        hesap_id: kasa,
+        cari_id: Some(m),
+        tutar: 26000.0,
+        ..Default::default()
+    })
+    .unwrap();
+    let k = acik_kalemler(&d.yukle().unwrap(), m);
+    assert_eq!(k.len(), 1);
+    assert_eq!(k[0].belge, "STF-0002");
+    assert!((k[0].kalan - 250.0).abs() < 1e-6 && k[0].alacak);
+}
+
+#[test]
+fn kdv_raporu() {
+    let (d, _, _, _, kasa) = kur();
+    d.gider(&Gider {
+        tarih: "2026-01-15".into(),
+        kategori: "Kira".into(),
+        tutar: 1200.0,
+        kdv: 20.0,
+        hesap_id: kasa,
+        ..Default::default()
+    })
+    .unwrap();
+    let (hes, ind) = kdv(&d.yukle().unwrap(), "", "");
+    assert!((hes[&1].1 - 250.0).abs() < 1e-6);
+    assert!((ind[&1].1 - 700.0).abs() < 1e-6);
+    assert!((ind[&20].1 - 200.0).abs() < 1e-6);
+}
+
+#[test]
+fn fatura_duzenleme_satirlari_degistirir_ve_baglanti_korunur() {
+    let (mut d, u, m, ..) = kur();
+    let mut f = d
+        .yukle()
+        .unwrap()
+        .faturalar
+        .into_iter()
+        .find(|f| f.no == "STF-0001")
+        .unwrap();
+    f.satirlar = vec![satir(u, 20.0, 500.0, 0.0), satir(u, 5.0, 100.0, 0.0)];
+    d.fatura(&f).unwrap();
+    let v = d.yukle().unwrap();
+    assert_eq!(
+        v.faturalar
+            .iter()
+            .find(|x| x.id == f.id)
+            .unwrap()
+            .satirlar
+            .len(),
+        2
+    );
+    assert_eq!(Ozet::hesapla(&v).miktar(u), 175.0);
+    // Faturası olan cari ve ürün silinemez.
+    assert!(d.sil("cari", m).is_err());
+    assert!(d.sil("urun", u).is_err());
+    d.sil("fatura", f.id).unwrap();
+    assert_eq!(Ozet::hesapla(&d.yukle().unwrap()).miktar(u), 200.0);
+}
+
+#[test]
+fn yardimcilar() {
+    assert_eq!(tr(1234567.5, 2), "1.234.567,50");
+    assert_eq!(miktar(160.5), "160,5");
+    assert_eq!(iso("5.3.2026").unwrap(), "2026-03-05");
+    assert_eq!(gun_ekle("2026-12-20", 30), "2027-01-19");
+    assert_eq!(gunden(gun("2024-02-29")), "2024-02-29");
+    for g in ["nan", "inf", "1e999", "1e13"] {
+        assert_eq!(sayi(g), None, "{g}");
+    }
+    assert_eq!(sayi("1.234,5"), Some(1234.5));
+    assert_eq!(buyuk("Satış iadesi"), "SATIŞ İADESİ");
+    assert_eq!(kucuk("IŞIK İLK"), "ışık ilk");
+    assert_eq!(Veri::default().sonraki_no(Tur::Satis), "STF-0001");
+}
+
+#[test]
+fn pdf_ciktilari() {
+    let (d, ..) = kur();
+    d.firma(&Firma {
+        unvan: "Örnek Et Ltd. Şti.".into(),
+        vkn: "1234567890".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    let v = d.yukle().unwrap();
+    let oz = Ozet::hesapla(&v);
+    let kontrol = |b: Vec<u8>, ad: &str| {
+        assert!(b.starts_with(b"%PDF") && b.ends_with(b"%%EOF"), "{ad}");
+        std::fs::write(std::env::temp_dir().join(format!("masat_{ad}.pdf")), b).unwrap();
+    };
+    kontrol(crate::pdf::fatura(&v.faturalar[2], &v), "fatura");
+    let fin = Fin {
+        id: 7,
+        tarih: "2026-01-10".into(),
+        tur: "Tahsilat".into(),
+        hesap_id: v.hesaplar[0].id,
+        cari_id: Some(v.cariler[0].id),
+        tutar: 1500.0,
+        ..Default::default()
+    };
+    kontrol(crate::pdf::makbuz(&fin, &v), "makbuz");
+    kontrol(
+        crate::pdf::rapor(&crate::rapor::stok_durum(&v, &oz), &v.firma),
+        "stok",
+    );
+    let mut r = crate::rapor::stok_ekstre(&v, None, "", "");
+    for _ in 0..12 {
+        let s = r.satirlar.clone();
+        r.satirlar.extend(s);
+        r.vurgu.resize(r.satirlar.len(), 0);
+    }
+    kontrol(crate::pdf::rapor(&r, &v.firma), "uzun");
+}
+
+#[test]
+fn cek_senet_etkileri() {
+    let (d, _, m, t, kasa) = kur();
+    let cek = |alinan: bool, cari: i64, durum: &str| Evrak {
+        tur: "Çek".into(),
+        alinan,
+        no: "A-1".into(),
+        cari_id: Some(cari),
+        tutar: 5000.0,
+        tarih: "2026-01-10".into(),
+        vade: "2026-03-10".into(),
+        durum: durum.into(),
+        ..Default::default()
+    };
+    // Müşteriden çek alınır: alacak 5.000 düşer, kasa değişmez.
+    let id = d.evrak(&cek(true, m, "Portföyde")).unwrap();
+    let oz = Ozet::hesapla(&d.yukle().unwrap());
+    assert!((oz.bakiye(m) - 20250.0).abs() < 1e-6);
+    assert!((oz.kasa(kasa) + 40400.0).abs() < 1e-6);
+    // Tahsil edilince kasaya girer.
+    d.evrak(&Evrak {
+        id,
+        durum: "Tahsil edildi".into(),
+        durum_tarih: "2026-03-10".into(),
+        hesap_id: Some(kasa),
+        ..cek(true, m, "")
+    })
+    .unwrap();
+    let oz = Ozet::hesapla(&d.yukle().unwrap());
+    assert!((oz.kasa(kasa) + 35400.0).abs() < 1e-6 && (oz.bakiye(m) - 20250.0).abs() < 1e-6);
+    // Ciro edilirse tedarikçi borcu düşer, kasa değişmez.
+    d.evrak(&Evrak {
+        id,
+        durum: "Ciro edildi".into(),
+        durum_tarih: "2026-02-01".into(),
+        hesap_id: None,
+        ciro_id: Some(t),
+        ..cek(true, m, "")
+    })
+    .unwrap();
+    let oz = Ozet::hesapla(&d.yukle().unwrap());
+    assert!((oz.bakiye(t) + 25300.0).abs() < 1e-6 && (oz.kasa(kasa) + 40400.0).abs() < 1e-6);
+    // Karşılıksız çıkarsa müşterinin alacağı geri gelir.
+    d.evrak(&Evrak {
+        id,
+        durum: "Karşılıksız".into(),
+        durum_tarih: "2026-03-11".into(),
+        ..cek(true, m, "")
+    })
+    .unwrap();
+    let v = d.yukle().unwrap();
+    assert!((Ozet::hesapla(&v).bakiye(m) - 25250.0).abs() < 1e-6);
+    assert!(crate::hesap::evrak_kalemleri(&v).is_empty());
+    // Verilen çek tedarikçi borcunu düşürür, ödenince kasadan çıkar.
+    let vid = d.evrak(&cek(false, t, "Ödenecek")).unwrap();
+    assert!((Ozet::hesapla(&d.yukle().unwrap()).bakiye(t) + 25300.0).abs() < 1e-6);
+    assert_eq!(crate::hesap::evrak_kalemleri(&d.yukle().unwrap()).len(), 1);
+    d.evrak(&Evrak {
+        id: vid,
+        durum: "Ödendi".into(),
+        durum_tarih: "2026-03-10".into(),
+        hesap_id: Some(kasa),
+        ..cek(false, t, "")
+    })
+    .unwrap();
+    let v = d.yukle().unwrap();
+    assert!((Ozet::hesapla(&v).kasa(kasa) + 45400.0).abs() < 1e-6);
+    let r = crate::rapor::evrak_listesi(&v, None, false);
+    assert_eq!(r.satirlar.len(), 2);
+    assert!(crate::pdf::rapor(&r, &v.firma).starts_with(b"%PDF"));
+    // Evrakı olan cari silinemez.
+    assert!(d.sil("cari", t).is_err());
+}

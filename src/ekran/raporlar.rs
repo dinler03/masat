@@ -1,0 +1,133 @@
+use super::*;
+use crate::App;
+use crate::rapor;
+
+#[derive(Default)]
+pub struct Durum {
+    tur: usize,
+    bas: String,
+    bit: String,
+    urun: Option<i64>,
+}
+
+const TURLER: [(&str, &str); 10] = [
+    ("Kâr / zarar", "Satış"),
+    ("KDV raporu", "Satış"),
+    ("Ürün bazında satışlar", "Satış"),
+    ("Cari bazında satışlar", "Satış"),
+    ("Alacak yaşlandırma", "Cari"),
+    ("Borç yaşlandırma", "Cari"),
+    ("Stok durumu", "Stok"),
+    ("Stok hareketleri", "Stok"),
+    ("Çek ve senet", "Finans"),
+    ("Gider raporu", "Finans"),
+];
+
+pub fn goster(app: &mut App, ui: &mut Ui) {
+    baslik(ui, "Raporlar", |_| {});
+    let mut r_out = None;
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width(200.0);
+            let mut grup = "";
+            for (i, (ad, g)) in TURLER.iter().enumerate() {
+                if *g != grup {
+                    grup = g;
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(*g).color(SOLUK).size(13.0));
+                }
+                let on = app.rap.tur == i;
+                let b =
+                    egui::Button::new(RichText::new(*ad).color(if on { BORDO_KOYU } else { INK }))
+                        .fill(if on {
+                            BORDO_ACIK
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        })
+                        .stroke(egui::Stroke::NONE);
+                if ui.add_sized([196.0, 30.0], b).clicked() {
+                    app.rap.tur = i;
+                }
+            }
+        });
+        ui.separator();
+        ui.vertical(|ui| {
+            let tarihli = !matches!(app.rap.tur, 4 | 5 | 6 | 8);
+            ui.horizontal(|ui| {
+                if tarihli {
+                    tarih_araligi(ui, &mut app.rap.bas, &mut app.rap.bit);
+                }
+                if app.rap.tur == 7 {
+                    let ul: Vec<(i64, String)> =
+                        app.v.urunler.iter().map(|u| (u.id, u.ad.clone())).collect();
+                    ara_sec(
+                        ui,
+                        "r_urun",
+                        &mut app.rap.urun,
+                        &ul,
+                        Some("Tüm ürünler"),
+                        200.0,
+                    );
+                }
+            });
+            let Some((bas, bit)) = aralik(&app.rap.bas, &app.rap.bit) else {
+                ui.colored_label(KIRMIZI, "Tarih biçimi GG.AA.YYYY olmalı.");
+                return;
+            };
+            let v = &app.v;
+            let r = match app.rap.tur {
+                0 => {
+                    let (r, o) = rapor::kar_zarar(v, &bas, &bit);
+                    kartlar(
+                        ui,
+                        &[
+                            ("Net satış", format!("{} TL", para(o.ciro)), INK),
+                            (
+                                "Brüt kâr",
+                                format!("{} TL", para(o.brut())),
+                                if o.brut() < 0.0 { KIRMIZI } else { YESIL },
+                            ),
+                            ("Giderler", format!("{} TL", para(o.gider)), INK),
+                            (
+                                "Net kâr / zarar",
+                                format!("{} TL", para(o.net())),
+                                if o.net() < 0.0 { KIRMIZI } else { YESIL },
+                            ),
+                        ],
+                    );
+                    r
+                }
+                1 => rapor::kdv_raporu(v, &bas, &bit),
+                2 => rapor::satis_urun(v, &bas, &bit),
+                3 => rapor::satis_cari(v, &bas, &bit),
+                4 => rapor::yaslandirma(v, true),
+                5 => rapor::yaslandirma(v, false),
+                6 => rapor::stok_durum(v, &app.oz),
+                7 => rapor::stok_ekstre(v, app.rap.urun, &bas, &bit),
+                8 => rapor::evrak_listesi(v, None, true),
+                _ => rapor::gider_raporu(v, &bas, &bit),
+            };
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(&r.alt).color(SOLUK));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Excel (CSV)").clicked() {
+                        r_out = Some((r.clone(), false));
+                    }
+                    if ui.add(birincil("PDF al")).clicked() {
+                        r_out = Some((r.clone(), true));
+                    }
+                });
+            });
+            let h = ui.available_height() - 30.0 - 22.0 * r.ozet.len() as f32;
+            rapor_goster(ui, "r_tablo", &r, h.max(150.0));
+        });
+    });
+    match r_out {
+        Some((r, true)) => {
+            let b = crate::pdf::rapor(&r, &app.v.firma);
+            app.pdf(&r.baslik, b);
+        }
+        Some((r, false)) => app.csv(&r),
+        None => {}
+    }
+}
