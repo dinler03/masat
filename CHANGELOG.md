@@ -13,7 +13,7 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 #### Genel
 - Linux ve Windows'ta kurulum gerektirmeden çalışan, çevrimdışı masaüstü programı.
 - Veriler kullanıcının bilgisayarında SQLite veritabanında tutulur.
-- Ana panel: bugünkü satış, kasa ve banka bakiyesi, toplam alacak ve borç, 7 gün içinde vadesi gelen tahsilat, ödeme ve çekler, azalan stoklar, son faturalar.
+- Ana panel: bugünkü satış, kasa ve banka bakiyesi, toplam alacak ve borç, vadesi geçmiş ve 7 gün içinde vadesi gelecek tahsilat, ödeme ve çekler, azalan stoklar, son faturalar.
 
 #### Faturalar
 - Satış, alış, satış iadesi ve alış iadesi faturaları.
@@ -50,4 +50,5 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/dinler03/masat/releases/tag/v1.0.0
