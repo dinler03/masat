@@ -4,7 +4,7 @@ Masat'a katkıda bulunmak istediğiniz için teşekkürler. Bu belge, hata bildi
 
 ## Hata bildirimi ve öneriler
 
-[Issues](../../issues) bölümünde ilgili şablonu seçin:
+[Issues](https://github.com/dinler03/masat/issues) bölümünde ilgili şablonu seçin:
 
 - **Hata bildirimi:** ne yaptığınızı, ne beklediğinizi ve ne olduğunu adım adım yazın. Mümkünse ekran görüntüsü ekleyin.
 - **Özellik önerisi:** hangi işi kolaylaştıracağını ve günlük işte nasıl kullanılacağını anlatın.

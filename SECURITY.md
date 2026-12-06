@@ -2,11 +2,11 @@
 
 ## Desteklenen sürümler
 
-Güvenlik düzeltmeleri yalnızca en son sürüm için yayımlanır. Lütfen [Releases](../../releases) sayfasındaki güncel sürümü kullanın.
+Güvenlik düzeltmeleri yalnızca en son sürüm için yayımlanır. Lütfen [Releases](https://github.com/dinler03/masat/releases) sayfasındaki güncel sürümü kullanın.
 
 ## Güvenlik açığı bildirme
 
-Bir güvenlik açığı bulduysanız **herkese açık bir Issue açmayın.** Bunun yerine GitHub'ın özel bildirim özelliğini kullanın: deponun **Security** sekmesinde **Report a vulnerability** düğmesi.
+Bir güvenlik açığı bulduysanız **herkese açık bir Issue açmayın.** Depo herkese açıksa GitHub'ın özel bildirim özelliğini kullanın: deponun **Security** sekmesinde **Report a vulnerability** düğmesi. Bu düğme görünmüyorsa açığı depo sahibine ([github.com/dinler03](https://github.com/dinler03)) özel olarak iletin.
 
 Bildiriminize şunları ekleyin:
 

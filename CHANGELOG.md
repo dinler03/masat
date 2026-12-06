@@ -50,4 +50,4 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[1.0.0]: ../../releases/tag/v1.0.0
+[1.0.0]: https://github.com/dinler03/masat/releases/tag/v1.0.0

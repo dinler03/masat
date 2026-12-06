@@ -12,7 +12,7 @@
 
 - [Özellikler](#özellikler)
 - [Ekran görüntüleri](#ekran-görüntüleri)
-- [İndirme ve çalıştırma](#indirme-ve-çalıştırma)
+- [Programı indirme ve çalıştırma](#programı-indirme-ve-çalıştırma)
 - [Klavye kısayolları](#klavye-kısayolları)
 - [Hesaplama kuralları](#hesaplama-kuralları)
 - [Veriler ve yedekleme](#veriler-ve-yedekleme)
@@ -49,9 +49,9 @@ Görüntüler örnek veriyle hazırlanmıştır.
 
 ![Raporlar](docs/ekran/raporlar.png)
 
-## İndirme ve çalıştırma
+## Programı indirme ve çalıştırma
 
-Hazır programları **[Releases](../../releases)** sayfasından indirin:
+Hazır programları **[Releases](https://github.com/dinler03/masat/releases)** sayfasından indirin:
 
 - **Windows:** `masat.exe` dosyasını çift tıklayın. Program dijital olarak imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gösterebilir; **Ek bilgi → Yine de çalıştır** ile açabilirsiniz.
 - **Linux:** `masat-linux` dosyasına çalıştırma izni verip açın:
@@ -147,7 +147,7 @@ src/
 
 ## Katkıda bulunma
 
-Hata bildirimi ve önerileriniz için [Issues](../../issues) bölümünü kullanabilirsiniz. Kod katkısı için önce [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun. Sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) dosyasındadır.
+Hata bildirimi ve önerileriniz için [Issues](https://github.com/dinler03/masat/issues) bölümünü kullanabilirsiniz. Kod katkısı için önce [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun. Sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) dosyasındadır.
 
 ## Lisans
 
