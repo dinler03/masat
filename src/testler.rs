@@ -239,7 +239,6 @@ fn pdf_ciktilari() {
     let oz = Ozet::hesapla(&v);
     let kontrol = |b: Vec<u8>, ad: &str| {
         assert!(b.starts_with(b"%PDF") && b.ends_with(b"%%EOF"), "{ad}");
-        std::fs::write(std::env::temp_dir().join(format!("masat_{ad}.pdf")), b).unwrap();
     };
     kontrol(crate::pdf::fatura(&v.faturalar[2], &v), "fatura");
     let fin = Fin {
