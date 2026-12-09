@@ -138,6 +138,8 @@ fn tablo_ic(
 ) -> (Option<usize>, bool) {
     let top: f64 = kol.iter().map(|k| k.1).sum::<f64>().max(1.0);
     let gnis = (ui.available_width() - 12.0).max(200.0) as f64;
+    // Alt satırların (vurgu 3) metni boş sütunların üzerine taşabilir; tablonun sağ kenarında kesilir.
+    let sag = ui.max_rect().right();
     let mut tik = None;
     let mut cift = false;
     let mut t = TableBuilder::new(ui)
@@ -171,18 +173,40 @@ fn tablo_ic(
         }
     })
     .body(|body| {
-        body.rows(28.0, satirlar.len(), |mut row| {
+        let yukseklikler =
+            (0..satirlar.len()).map(|i| if vurgu.get(i) == Some(&3) { 20.0 } else { 28.0 });
+        body.heterogeneous_rows(yukseklikler, |mut row| {
             let i = row.index();
             row.set_selected(secili == Some(i));
+            let alt = vurgu.get(i) == Some(&3);
             let renk = match vurgu.get(i) {
                 Some(1) => KIRMIZI,
                 Some(2) => YESIL,
                 _ => INK,
             };
+            // Alt satırın metni, sağdaki hücrelerin arka planı üstüne binmesin diye en son hücrede çizilir;
+            // başlangıç noktası metnin bulunduğu hücrenin sol kenarıdır.
+            let mut alt_bas: Option<f32> = None;
+            let alt_metin = satirlar[i]
+                .iter()
+                .find(|s| !s.is_empty())
+                .map(|s| s.as_str())
+                .unwrap_or("");
             for (j, k) in kol.iter().enumerate() {
                 let s = satirlar[i].get(j).map(|s| s.as_str()).unwrap_or("");
                 row.col(|ui| {
-                    hucre(ui, s, k.2, RichText::new(s).color(renk).size(14.0));
+                    if alt {
+                        if alt_bas.is_none() && !s.is_empty() {
+                            alt_bas = Some(ui.max_rect().left());
+                        }
+                        if j + 1 == kol.len() {
+                            if let Some(x) = alt_bas {
+                                alt_satir(ui, alt_metin, x, sag);
+                            }
+                        }
+                    } else {
+                        hucre(ui, s, k.2, RichText::new(s).color(renk).size(14.0));
+                    }
                 });
             }
             let r = row.response();
@@ -321,11 +345,30 @@ pub fn form_butonlari(ui: &mut Ui, kaydet: &mut bool) -> bool {
     });
     k
 }
+/// Alt satır metni (ör. fatura kalemi): küçük ve soluk, hücreden taşarak tablonun sağ kenarına kadar yazılır.
+fn alt_satir(ui: &mut Ui, s: &str, x: f32, sag: f32) {
+    if s.is_empty() {
+        return;
+    }
+    let r = ui.max_rect();
+    let cr = ui.clip_rect();
+    let kirp = egui::Rect::from_min_max(egui::pos2(x, cr.top()), egui::pos2(sag, cr.bottom()));
+    let g = ui
+        .painter()
+        .layout_no_wrap(s.to_string(), egui::FontId::proportional(12.5), SOLUK);
+    let y = r.center().y - g.size().y / 2.0;
+    ui.ctx()
+        .layer_painter(ui.layer_id())
+        .with_clip_rect(kirp)
+        .galley(egui::pos2(x + 14.0, y), g, SOLUK);
+}
 fn hucre(ui: &mut Ui, _s: &str, hiza: char, rt: RichText) {
     let l = egui::Label::new(rt).truncate().selectable(false);
     match hiza {
         'R' => {
+            // Sağa yaslı metin hücre kenarına dayanmasın (son harfin ucu kırpılıyordu).
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(3.0);
                 ui.add(l)
             });
         }
@@ -341,8 +384,18 @@ fn hucre(ui: &mut Ui, _s: &str, hiza: char, rt: RichText) {
     }
 }
 /// Raporu tablo + özet satırlarıyla gösterir.
+/// Raporu tablo + özet satırlarıyla gösterir. yukseklik: tablo ve özetin birlikte kaplayacağı en büyük alan;
+/// özet satırlarına önce yer ayrılır, tablo kalan alanda kayar (özet hiçbir zaman ekrandan taşmaz).
 pub fn rapor_goster(ui: &mut Ui, id: &str, r: &Rapor, yukseklik: f32) -> Option<usize> {
-    let t = tablo(ui, id, &r.kolonlar, &r.satirlar, &r.vurgu, None, yukseklik);
+    // Özet ızgarasında her satır ~34 piksel (30 kontrol yüksekliği + 4 boşluk); son satır daha büyük yazılır.
+    let ozet_h = if r.ozet.is_empty() {
+        0.0
+    } else {
+        14.0 + r.ozet.len() as f32 * 34.0 + 6.0
+    };
+    let bos_h = if r.satirlar.is_empty() { 26.0 } else { 0.0 };
+    let tablo_h = (yukseklik - ozet_h - bos_h - 34.0).max(60.0);
+    let t = tablo(ui, id, &r.kolonlar, &r.satirlar, &r.vurgu, None, tablo_h);
     if r.satirlar.is_empty() {
         ui.label(RichText::new("Bu aralıkta kayıt yok.").color(SOLUK));
     }
@@ -387,44 +440,49 @@ pub fn ara_sec(
         .unwrap_or_else(|| bos.unwrap_or("Seçin").to_string());
     let fid = egui::Id::unique(id).with("filtre");
     let mut degisti = false;
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(metin)
-        .width(w)
-        .height(320.0)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show_ui(ui, |ui| {
-            let mut f: String = ui.data_mut(|d| d.get_temp::<String>(fid).unwrap_or_default());
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut f)
-                    .hint_text("Ara")
-                    .desired_width(f32::INFINITY),
-            );
-            if !r.has_focus() && f.is_empty() {
-                r.request_focus();
-            }
-            ui.data_mut(|d| d.insert_temp(fid, f.clone()));
-            let fl = kucuk(f.trim());
-            if let Some(b) = bos {
-                if ui.selectable_label(sec.is_none(), b).clicked() {
-                    *sec = None;
-                    degisti = true;
+    // Uzun adlar kutuyu genişletmesin: kutu en fazla w genişliğinde, metin "..." ile kısaltılır.
+    ui.scope(|ui| {
+        ui.set_max_width(w);
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(metin)
+            .truncate()
+            .width(w)
+            .height(320.0)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                let mut f: String = ui.data_mut(|d| d.get_temp::<String>(fid).unwrap_or_default());
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut f)
+                        .hint_text("Ara")
+                        .desired_width(f32::INFINITY),
+                );
+                if !r.has_focus() && f.is_empty() {
+                    r.request_focus();
                 }
-            }
-            for (k, ad) in ogeler
-                .iter()
-                .filter(|o| fl.is_empty() || kucuk(&o.1).contains(&fl))
-                .take(300)
-            {
-                if ui.selectable_label(*sec == Some(*k), ad).clicked() {
-                    *sec = Some(*k);
-                    degisti = true;
+                ui.data_mut(|d| d.insert_temp(fid, f.clone()));
+                let fl = kucuk(f.trim());
+                if let Some(b) = bos {
+                    if ui.selectable_label(sec.is_none(), b).clicked() {
+                        *sec = None;
+                        degisti = true;
+                    }
                 }
-            }
-            if degisti {
-                ui.data_mut(|d| d.remove::<String>(fid));
-                ui.close();
-            }
-        });
+                for (k, ad) in ogeler
+                    .iter()
+                    .filter(|o| fl.is_empty() || kucuk(&o.1).contains(&fl))
+                    .take(300)
+                {
+                    if ui.selectable_label(*sec == Some(*k), ad).clicked() {
+                        *sec = Some(*k);
+                        degisti = true;
+                    }
+                }
+                if degisti {
+                    ui.data_mut(|d| d.remove::<String>(fid));
+                    ui.close();
+                }
+            });
+    });
     degisti
 }
 pub fn sec_metin(

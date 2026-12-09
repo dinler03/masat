@@ -337,3 +337,143 @@ fn cek_senet_etkileri() {
     // Evrakı olan cari silinemez.
     assert!(d.sil("cari", t).is_err());
 }
+
+#[test]
+fn belirsiz_vade_gecikmis_sayilmaz() {
+    let (mut d, u, m, ..) = kur();
+    // Eski tarihli, vadesi belirsiz satış: kapanmamış kalem ama hiçbir zaman "vadesi geçti" değil.
+    d.fatura(&Fatura {
+        no: "STF-0002".into(),
+        tur: Tur::Satis,
+        cari_id: Some(m),
+        tarih: "2020-01-01".into(),
+        vade: String::new(),
+        satirlar: vec![satir(u, 1.0, 100.0, 0.0)],
+        ..Default::default()
+    })
+    .unwrap();
+    let v = d.yukle().unwrap();
+    let k = acik_kalemler(&v, m);
+    let b = k
+        .iter()
+        .find(|k| k.belge == "STF-0002")
+        .expect("belirsiz kalem açık olmalı");
+    assert!(!vadeli(&b.vade));
+    assert!(gecikme(&b.vade) < 0);
+    assert_eq!(vade_metni(&b.vade), "Belirsiz");
+    // Yaşlandırma: 100 TL "Vadesi belirsiz" sütununda (1. sütun), gecikmiş sütunlarda değil.
+    let r = crate::rapor::yaslandirma(&v, true);
+    let s = r.satirlar.iter().find(|s| s[0] == "Öztürk Kasap").unwrap();
+    assert_eq!(s[1], "100,00");
+}
+
+#[test]
+fn ekstrede_fatura_kalemleri() {
+    let (mut d, u, m, ..) = kur();
+    d.fatura(&Fatura {
+        no: "STF-0002".into(),
+        tur: Tur::Satis,
+        cari_id: Some(m),
+        tarih: "2026-01-04".into(),
+        vade: "2026-01-04".into(),
+        satirlar: vec![satir(u, 2.0, 500.0, 1.0), satir(u, 3.0, 400.0, 1.0)],
+        ..Default::default()
+    })
+    .unwrap();
+    let v = d.yukle().unwrap();
+    let kalemli = crate::rapor::cari_ekstre(&v, m, "", "", true);
+    let kalemsiz = crate::rapor::cari_ekstre(&v, m, "", "", false);
+    // STF-0001'de 1, STF-0002'de 2 kalem var.
+    assert_eq!(kalemli.vurgu.iter().filter(|x| **x == 3).count(), 3);
+    assert_eq!(kalemsiz.vurgu.iter().filter(|x| **x == 3).count(), 0);
+    assert_eq!(kalemli.satirlar.len(), kalemsiz.satirlar.len() + 3);
+    // Kalem satırı faturanın hemen altında, tutarlar ve bakiye boş.
+    let i = kalemli
+        .satirlar
+        .iter()
+        .position(|s| s[1] == "STF-0002")
+        .unwrap();
+    assert_eq!(kalemli.vurgu[i + 1], 3);
+    assert!(kalemli.satirlar[i + 1][2].starts_with("Dana but · 2 kg × 500,00"));
+    assert!(kalemli.satirlar[i + 1][4..].iter().all(|x| x.is_empty()));
+    assert_eq!(kalemli.ozet, kalemsiz.ozet);
+    let pdf = crate::pdf::rapor(&kalemli, &v.firma);
+    assert!(pdf.starts_with(b"%PDF"));
+    // Görsel kontrol için: MASAT_PDF_DIR verilirse PDF'ler oraya yazılır (normal test çalışması dosya bırakmaz).
+    if let Ok(dir) = std::env::var("MASAT_PDF_DIR") {
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::write(dir.join("ekstre_kalemli.pdf"), pdf).unwrap();
+        let mut f = v
+            .faturalar
+            .iter()
+            .find(|f| f.no == "STF-0002")
+            .unwrap()
+            .clone();
+        f.vade = String::new();
+        std::fs::write(dir.join("fatura_belirsiz.pdf"), crate::pdf::fatura(&f, &v)).unwrap();
+    }
+}
+
+#[test]
+fn esit_karli_urunler_sabit_sirada() {
+    let mut d = db();
+    let kasa = d.yukle().unwrap().hesaplar[0].id;
+    for i in 0..12 {
+        let u = d
+            .urun(&Urun {
+                kod: format!("U{i:02}"),
+                ad: format!("Ürün {i:02}"),
+                birim: "Adet".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        d.fatura(&Fatura {
+            no: format!("ALF-{i:04}"),
+            tur: Tur::Alis,
+            hesap_id: Some(kasa),
+            tarih: "2026-01-01".into(),
+            satirlar: vec![satir(u, 5.0, 10.0, 0.0)],
+            ..Default::default()
+        })
+        .unwrap();
+        d.fatura(&Fatura {
+            no: format!("STF-{i:04}"),
+            tur: Tur::Satis,
+            hesap_id: Some(kasa),
+            tarih: "2026-01-02".into(),
+            satirlar: vec![satir(u, 1.0, 20.0, 0.0)],
+            ..Default::default()
+        })
+        .unwrap();
+    }
+    let v = d.yukle().unwrap();
+    let ilk = crate::rapor::kar_zarar(&v, "", "").0.satirlar;
+    for _ in 0..20 {
+        assert_eq!(crate::rapor::kar_zarar(&v, "", "").0.satirlar, ilk);
+        assert_eq!(
+            crate::rapor::satis_urun(&v, "", "").satirlar,
+            crate::rapor::satis_urun(&v, "", "").satirlar
+        );
+    }
+    // Hepsinin kârı eşit (10 TL): ada göre sıralı.
+    assert_eq!(ilk[0][0], "Ürün 00");
+    assert_eq!(ilk[11][0], "Ürün 11");
+}
+
+#[test]
+fn vade_takibi_ayari() {
+    let d = db();
+    assert!(d.yukle().unwrap().ayar.vade_takibi, "varsayılan açık");
+    d.ayar(&Ayar { vade_takibi: false }).unwrap();
+    assert!(!d.yukle().unwrap().ayar.vade_takibi);
+    d.ayar(&Ayar { vade_takibi: true }).unwrap();
+    assert!(d.yukle().unwrap().ayar.vade_takibi);
+}
+
+#[test]
+fn fatura_vade_metni() {
+    use crate::rapor::fatura_vade;
+    assert_eq!(fatura_vade("", "2026-01-01"), "Belirsiz");
+    assert_eq!(fatura_vade("2026-01-01", "2026-01-01"), "Yok");
+    assert_eq!(fatura_vade("2026-01-31", "2026-01-01"), "31.01.2026");
+}

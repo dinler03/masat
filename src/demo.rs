@@ -387,6 +387,110 @@ const SIRA: [(Ekran, &str); 13] = [
     (Ekran::Cari, "9_cari_form"),
     (Ekran::Kasa, "10_tahsilat"),
 ];
+/// Titreme testi (MASAT_TITREME): aynı ekranın art arda karelerdeki görüntüsü. Ad sonundaki sayı, çekilecek karedir.
+const TITREME: [(Ekran, &str); 11] = [
+    (Ekran::Rapor, "t_rapor_45"),
+    (Ekran::Rapor, "t_rapor_46"),
+    (Ekran::Rapor, "t_rapor_47"),
+    (Ekran::Rapor, "t_rapor_48"),
+    (Ekran::Rapor, "t_rapor_49"),
+    (Ekran::Rapor, "t_rapor_50"),
+    (Ekran::Cari, "t_cari_45"),
+    (Ekran::Fatura, "t_uzun_fatura_45"),
+    (Ekran::Ayar, "t_ayar_45"),
+    (Ekran::Panel, "t_vadesiz_panel_45"),
+    (Ekran::Fatura, "t_vadesiz_fatura_45"),
+];
+fn sira() -> &'static [(Ekran, &'static str)] {
+    if std::env::var("MASAT_TITREME").is_ok() {
+        &TITREME
+    } else {
+        &SIRA
+    }
+}
+/// Titreme testi için kalabalık veri: eşit kârlı çok sayıda ürün ve tek cariye çok sayıda fatura.
+pub fn kalabalik(d: &mut Db) -> Sonuc<()> {
+    let b = bugun();
+    let cari = d
+        .yukle()?
+        .cariler
+        .iter()
+        .find(|c| c.unvan == "Öztürk Kasap")
+        .map(|c| c.id);
+    // Taşma denemesi: çok uzun cari ve ürün adı, 45 gün vadeli fatura.
+    let uzun = d.cari(&Cari {
+        kod: "C099".into(),
+        unvan: "Uzun Adlı Et ve Et Ürünleri Gıda Sanayi ve Ticaret Limited Şirketi Konak Şubesi"
+            .into(),
+        tip: "Müşteri".into(),
+        vade_gun: 45,
+        ..Default::default()
+    })?;
+    let uu = d.urun(&Urun {
+        kod: "U099".into(),
+        ad: "Dana kuşbaşı (sinirsiz, yağsız, vakumlu paketli, 1 kg'lık)".into(),
+        birim: "Kilogram".into(),
+        kdv: 1.0,
+        alis: 400.0,
+        satis: 600.0,
+        ..Default::default()
+    })?;
+    d.fatura(&Fatura {
+        no: "STF-9900".into(),
+        tur: Tur::Satis,
+        cari_id: Some(uzun),
+        tarih: b.clone(),
+        vade: gun_ekle(&b, 45),
+        satirlar: vec![Satir {
+            urun_id: uu,
+            miktar: 3.0,
+            fiyat: 600.0,
+            isk: 0.0,
+            kdv: 1.0,
+        }],
+        ..Default::default()
+    })?;
+    for i in 1..=80 {
+        let u = d.urun(&Urun {
+            kod: format!("K{i:03}"),
+            ad: format!("Deneme ürünü {i:02}"),
+            birim: "Kilogram".into(),
+            kdv: 1.0,
+            alis: 100.0,
+            satis: 150.0,
+            ..Default::default()
+        })?;
+        let s = |m: f64, f: f64| Satir {
+            urun_id: u,
+            miktar: m,
+            fiyat: f,
+            isk: 0.0,
+            kdv: 1.0,
+        };
+        d.fatura(&Fatura {
+            no: format!("ALF-9{i:03}"),
+            tur: Tur::Alis,
+            cari_id: None,
+            hesap_id: Some(1),
+            tarih: gun_ekle(&b, -50),
+            vade: gun_ekle(&b, -50),
+            satirlar: vec![s(20.0, 100.0)],
+            ..Default::default()
+        })?;
+        // Yarısı aynı kârla (10 kg x 50 TL = 500 TL) satılır: sıralamada eşitlik oluşur.
+        let m = if i % 2 == 0 { 10.0 } else { (i % 7 + 1) as f64 };
+        d.fatura(&Fatura {
+            no: format!("STF-9{i:03}"),
+            tur: Tur::Satis,
+            cari_id: cari,
+            tarih: gun_ekle(&b, -40 + (i % 30) as i64),
+            vade: gun_ekle(&b, -10 + (i % 30) as i64),
+            satirlar: vec![s(m, 150.0)],
+            ..Default::default()
+        })?;
+    }
+    Ok(())
+}
 impl Cekim {
     pub fn yeni(dir: std::path::PathBuf) -> Cekim {
         Cekim {
@@ -405,11 +509,17 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
         c.sira += 1;
         c.kare = 0;
     }
-    if c.sira >= SIRA.len() {
+    if c.sira >= sira().len() {
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         return;
     }
-    let (ekran, ad) = SIRA[c.sira];
+    let (ekran, ad) = sira()[c.sira];
+    let cek_kare: u32 = ad
+        .rsplit('_')
+        .next()
+        .and_then(|x| x.parse().ok())
+        .filter(|_| ad.starts_with("t_"))
+        .unwrap_or(45);
     c.kare += 1;
     let kare = c.kare;
     let (yol, bitti) = (c.dir.join(format!("{ad}.png")), c.bitti.clone());
@@ -421,7 +531,7 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
     }
     if kare == 1 {
         app.ekran = ekran;
-        if ad == "4_cari" {
+        if ad == "4_cari" || ad == "t_cari_45" {
             app.cari.secili = app
                 .v
                 .cariler
@@ -442,6 +552,27 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
             app.cari.form = None;
             let c = app.cari.secili;
             crate::ekran::finans::fin_ac(app, "Tahsilat", c);
+        }
+        if ad == "t_uzun_fatura_45" {
+            if let Some(id) = app
+                .v
+                .faturalar
+                .iter()
+                .find(|f| f.no == "STF-9900")
+                .map(|f| f.id)
+            {
+                crate::ekran::fatura::duzenle(app, id);
+            }
+            return;
+        }
+        if ad == "t_vadesiz_panel_45" {
+            app.fat.ed = None;
+            let _ = app.db.ayar(&crate::db::Ayar { vade_takibi: false });
+            app.yenile();
+        }
+        if ad == "t_vadesiz_fatura_45" {
+            crate::ekran::fatura::yeni(app, crate::db::Tur::Satis);
+            return;
         }
         if ad == "3_fatura_giris" {
             app.fatura_ornek();
@@ -467,7 +598,7 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
     if ad == "8d_evrak_enter" && kare == 10 {
         tus(egui::Key::Enter);
     }
-    if kare == 45 {
+    if kare == cek_kare {
         ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
             egui::ScreenshotCallback::new(move |img| {
                 let _ = png_yaz(&yol, img.size[0], img.size[1], &img.pixels);

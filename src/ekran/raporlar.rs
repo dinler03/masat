@@ -8,6 +8,14 @@ pub struct Durum {
     bas: String,
     bit: String,
     urun: Option<i64>,
+    /// Son hesaplanan rapor; rapor türü, tarih aralığı, ürün ve veri sürümü değişmedikçe yeniden hesaplanmaz.
+    onbellek: Option<(Anahtar, rapor::Rapor, Option<rapor::KarOzet>)>,
+}
+type Anahtar = (usize, String, String, Option<i64>, u64);
+
+/// Vade takibi kapalıyken gizlenen raporlar (yaşlandırma).
+fn vadeye_bagli(i: usize) -> bool {
+    matches!(i, 4 | 5)
 }
 
 const TURLER: [(&str, &str); 10] = [
@@ -30,7 +38,13 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         ui.vertical(|ui| {
             ui.set_width(200.0);
             let mut grup = "";
+            if !app.v.ayar.vade_takibi && vadeye_bagli(app.rap.tur) {
+                app.rap.tur = 0;
+            }
             for (i, (ad, g)) in TURLER.iter().enumerate() {
+                if !app.v.ayar.vade_takibi && vadeye_bagli(i) {
+                    continue;
+                }
                 if *g != grup {
                     grup = g;
                     ui.add_space(6.0);
@@ -71,42 +85,58 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 }
             });
             let Some((bas, bit)) = aralik(&app.rap.bas, &app.rap.bit) else {
-                ui.colored_label(KIRMIZI, "Tarih biçimi GG.AA.YYYY olmalı.");
+                ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
                 return;
             };
-            let v = &app.v;
-            let r = match app.rap.tur {
-                0 => {
-                    let (r, o) = rapor::kar_zarar(v, &bas, &bit);
-                    kartlar(
-                        ui,
-                        &[
-                            ("Net satış", format!("{} TL", para(o.ciro)), INK),
-                            (
-                                "Brüt kâr",
-                                format!("{} TL", para(o.brut())),
-                                if o.brut() < 0.0 { KIRMIZI } else { YESIL },
-                            ),
-                            ("Giderler", format!("{} TL", para(o.gider)), INK),
-                            (
-                                "Net kâr / zarar",
-                                format!("{} TL", para(o.net())),
-                                if o.net() < 0.0 { KIRMIZI } else { YESIL },
-                            ),
-                        ],
-                    );
-                    r
-                }
-                1 => rapor::kdv_raporu(v, &bas, &bit),
-                2 => rapor::satis_urun(v, &bas, &bit),
-                3 => rapor::satis_cari(v, &bas, &bit),
-                4 => rapor::yaslandirma(v, true),
-                5 => rapor::yaslandirma(v, false),
-                6 => rapor::stok_durum(v, &app.oz),
-                7 => rapor::stok_ekstre(v, app.rap.urun, &bas, &bit),
-                8 => rapor::evrak_listesi(v, None, true),
-                _ => rapor::gider_raporu(v, &bas, &bit),
+            let anahtar: Anahtar = (
+                app.rap.tur,
+                bas.clone(),
+                bit.clone(),
+                app.rap.urun,
+                app.surum,
+            );
+            if app.rap.onbellek.as_ref().is_none_or(|o| o.0 != anahtar) {
+                let v = &app.v;
+                let (r, oz) = match app.rap.tur {
+                    0 => {
+                        let (r, o) = rapor::kar_zarar(v, &bas, &bit);
+                        (r, Some(o))
+                    }
+                    1 => (rapor::kdv_raporu(v, &bas, &bit), None),
+                    2 => (rapor::satis_urun(v, &bas, &bit), None),
+                    3 => (rapor::satis_cari(v, &bas, &bit), None),
+                    4 => (rapor::yaslandirma(v, true), None),
+                    5 => (rapor::yaslandirma(v, false), None),
+                    6 => (rapor::stok_durum(v, &app.oz), None),
+                    7 => (rapor::stok_ekstre(v, app.rap.urun, &bas, &bit), None),
+                    8 => (rapor::evrak_listesi(v, None, true), None),
+                    _ => (rapor::gider_raporu(v, &bas, &bit), None),
+                };
+                app.rap.onbellek = Some((anahtar, r, oz));
+            }
+            let Some((_, r, kar)) = &app.rap.onbellek else {
+                return;
             };
+            let r = r.clone();
+            if let Some(o) = kar {
+                kartlar(
+                    ui,
+                    &[
+                        ("Net satış", format!("{} TL", para(o.ciro)), INK),
+                        (
+                            "Brüt kâr",
+                            format!("{} TL", para(o.brut())),
+                            if o.brut() < 0.0 { KIRMIZI } else { YESIL },
+                        ),
+                        ("Giderler", format!("{} TL", para(o.gider)), INK),
+                        (
+                            "Net kâr / zarar",
+                            format!("{} TL", para(o.net())),
+                            if o.net() < 0.0 { KIRMIZI } else { YESIL },
+                        ),
+                    ],
+                );
+            }
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&r.alt).color(SOLUK));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -118,8 +148,8 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                     }
                 });
             });
-            let h = ui.available_height() - 30.0 - 22.0 * r.ozet.len() as f32;
-            rapor_goster(ui, "r_tablo", &r, h.max(150.0));
+            let h = ui.available_height() - 6.0;
+            rapor_goster(ui, "r_tablo", &r, h);
         });
     });
     match r_out {

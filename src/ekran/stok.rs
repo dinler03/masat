@@ -180,7 +180,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 };
                 if sat.is_empty() {
                     ui.label(
-                        RichText::new("Kayıtlı ürün yok. Yeni ürün düğmesiyle stok kartı açın.")
+                        RichText::new("Kayıtlı ürün yok. “Yeni ürün” düğmesiyle stok kartı açın.")
                             .color(SOLUK),
                     );
                 }
@@ -252,7 +252,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
         {
             islem = 1;
         }
-        if ui.button("Hareket PDF").clicked() {
+        if ui.button("Hareket dökümü (PDF)").clicked() {
             islem = 2;
         }
         if ui.button("Düzenle").clicked() {
@@ -264,7 +264,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
     });
     tarih_araligi(ui, &mut app.stok.bas, &mut app.stok.bit);
     let Some((bas, bit)) = aralik(&app.stok.bas, &app.stok.bit) else {
-        ui.colored_label(KIRMIZI, "Tarih biçimi GG.AA.YYYY olmalı.");
+        ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
     let r = crate::rapor::stok_ekstre(&app.v, Some(u.id), &bas, &bit).sutun_cikar(&[
@@ -272,8 +272,8 @@ fn detay(app: &mut App, ui: &mut Ui) {
         "Belge",
         "Birim fiyat",
     ]);
-    let h = ui.available_height() - 10.0;
-    rapor_goster(ui, "s_hareket", &r, h.max(150.0));
+    let h = ui.available_height() - 6.0;
+    rapor_goster(ui, "s_hareket", &r, h);
     match islem {
         1 => {
             app.stok.duzelt = Some(DuzeltForm {
@@ -507,7 +507,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                     for d in &eskiler {
                         ui.horizontal(|ui| {
                         ui.label(format!("{}  {} {}  {}", tarih(&d.tarih), miktar(d.miktar), kb(&u.birim), d.aciklama));
-                        if ui.small_button("Sil").clicked() { sil = Some((d.id, format!("{} tarihli {} {} düzeltme silinecek. Bu işlem geri alınamaz.", tarih(&d.tarih), miktar(d.miktar), kb(&u.birim)))); }
+                        if ui.small_button("Sil").clicked() { sil = Some((d.id, format!("{} tarihli stok düzeltmesi ({} {}) silinecek. Bu işlem geri alınamaz.", tarih(&d.tarih), miktar(d.miktar), kb(&u.birim)))); }
                     });
                     }
                 }

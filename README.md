@@ -26,14 +26,14 @@
 | Bölüm | Neler yapılır |
 |---|---|
 | **Ana panel** | Bugünkü satış, kasa, banka, toplam alacak ve borç; vadesi geçmiş ve 7 gün içinde vadesi gelecek tahsilat, ödeme ve çekler; azalan stoklar; son faturalar |
-| **Faturalar** | Satış, alış ve iade faturaları. Çok satırlı, satır iskontolu, KDV'li (%0, %1, %10, %20). Peşin (kasa, banka veya POS) ya da vadeli açık hesap. Stok yetersizliği ve risk limiti uyarısı. Firma bilgisi ve logolu PDF |
-| **Cariler** | Müşteri ve tedarikçi kartı (VKN/TCKN, vergi dairesi, adres, vade günü, risk limiti). Bakiye, vadesi geçen tutar, cari ekstre, tahsilat ve ödeme |
+| **Faturalar** | Satış, alış ve iade faturaları. Çok satırlı, satır iskontolu, KDV'li (%0, %1, %10, %20). Peşin (kasa, banka veya POS) ya da açık hesap; vade "Yok", "Belirsiz" veya "… gün" olarak seçilir. Stok yetersizliği ve risk limiti uyarısı. Firma bilgisi ve logolu PDF |
+| **Cariler** | Müşteri ve tedarikçi kartı (VKN/TCKN, vergi dairesi, adres, vade günü, risk limiti). Bakiye, vadesi geçen tutar, cari ekstre (faturaların altında kalemleriyle; PDF'te de), tahsilat ve ödeme |
 | **Stok** | Stok kartı (kod, barkod, kategori, birim, KDV, alış/satış fiyatı, minimum stok). Mevcut stok, hareketli ortalama maliyet, stok değeri, hareket dökümü. Sayım farkı, fire ve açılış stoğu |
 | **Kasa ve banka** | Kasa, banka ve POS hesapları. Tahsilat, ödeme, hesaplar arası virman, makbuz PDF'i, hesap ekstresi |
 | **Çek ve senet** | Alınan ve verilen evrak portföyü, vade takibi. Tahsil, tedarikçiye ciro, karşılıksız, iade, verilen evrakın ödenmesi; bakiyeler otomatik güncellenir |
 | **Giderler** | Kategorili giderler, KDV dahil tutar, ödendiği hesap |
 | **Raporlar** | Kâr/zarar, KDV, ürün ve cari bazında satış, alacak ve borç yaşlandırma, stok durumu, stok hareketleri, çek-senet listesi, giderler. Hepsi PDF ve Excel (CSV) |
-| **Ayarlar** | Firma bilgileri ve logo, yedek alma ve geri yükleme |
+| **Ayarlar** | Firma bilgileri ve logo, vade takibini açma/kapatma, yedek alma ve geri yükleme |
 
 Sık yapılan işler klavyeyle de yapılabilir: listelerde ok tuşlarıyla gezinme, Enter ile açma, kısayol tuşlarıyla fatura, tahsilat ve ödeme.
 
@@ -85,7 +85,8 @@ Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; f
 
 - **Maliyet:** hareketli ortalama. Satış anındaki ortalama alış fiyatı maliyet sayılır. Örnek: 100 kg 300 TL ve 100 kg 400 TL alış → ortalama 350 TL; 50 kg 500 TL'ye satılırsa brüt kâr 7.500 TL. Kâr hesabında tutarlar KDV hariçtir.
 - **Cari bakiye:** `+` cari bize borçlu, `−` biz borçluyuz.
-- **Vadesi geçenler:** ödemeler en eski vadeli belgeden başlayarak kapatılır; kalan ve vadesi geçen tutarlar kırmızı gösterilir.
+- **Vadesi geçenler:** ödemeler en eski vadeli belgeden başlayarak kapatılır; kalan ve vadesi geçen tutarlar kırmızı gösterilir. Vadesi "Belirsiz" olan faturalar hiçbir zaman gecikmiş sayılmaz; yaşlandırma raporunda ayrı sütunda görünür.
+- **Vade takibi:** Ayarlar'dan kapatılabilir. Kapalıyken vade alanları, vadesi geçen uyarıları ve yaşlandırma raporları gizlenir; ana panelde vade listeleri yerine en yüksek alacak ve borç bakiyeleri gösterilir. Kayıtlı vadeler silinmez.
 - **KDV:** hesaplanan (satış) − indirilecek (alış ve gider) = ödenecek ya da devreden KDV.
 - **Çek/senet:** alınan evrak girildiğinde müşteri borcu düşer, tahsil edilince para hesaba girer; ciro edilince tedarikçi borcu düşer; karşılıksız veya iade olursa müşteri borcu geri gelir. Verilen evrak tedarikçi borcunu düşürür, ödendiğinde para hesaptan çıkar.
 - **Biçimler:** tarih `GG.AA.YYYY`, sayı `1.234,50` veya `1234.5`.

@@ -4,6 +4,20 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+### Eklendi
+- Cari ekstrede (ekranda ve PDF'te) her alış ve satış faturasının altında kalemleri küçük yazıyla listelenir; "Fatura kalemlerini göster" seçeneğiyle kapatılabilir.
+- Fatura vadesi artık üç seçenekli: "Yok" (fatura tarihinde), "Belirsiz" (vade tarihi yok) ve "… gün". Gün seçilince hesaplanan vade tarihi gösterilir.
+- Ayarlar → Genel ayarlar: "Vade takibini kullan" seçeneği. Kapatıldığında vade alanları, vadesi geçen uyarıları ve yaşlandırma raporları programın tamamında gizlenir.
+- Yaşlandırma raporunda "Vadesi belirsiz" sütunu.
+
+### Düzeltildi
+- Kâr/zarar ve satış raporlarında aynı tutarlı satırlar ekran her yenilendiğinde yer değiştiriyor, satırlar kaybolup geliyormuş gibi görünüyordu.
+- Rapor ve cari ekstrede satır çoğalınca alttaki toplam ve bakiye satırları pencerenin dışına taşıyordu.
+- Fatura girişinde uzun cari ve ürün adları alanları genişletip satırı taşırıyordu; adlar artık kısaltılarak gösterilir.
+- Türkçe yazım düzeltmeleri: "Unvan" (önceden "Ünvan"), "Satış iadesi" / "Alış iadesi", "Doğal gaz", yüzde işaretli başlıklar ve çeşitli mesajlar.
+- Firma adı boşken rapor PDF'lerinin alt bilgisi "·" işaretiyle başlıyordu.
+- Sağa yaslı tablo başlıklarının son harfi kırpılıyordu.
+
 ## [1.0.0] - 2026-12-06
 
 İlk sürüm.

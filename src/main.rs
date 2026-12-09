@@ -52,6 +52,8 @@ pub struct App {
     pub db: Db,
     pub v: Veri,
     pub oz: Ozet,
+    /// Veri her yeniden yüklendiğinde artar; önbellekler (ör. raporlar) bunu anahtar olarak kullanır.
+    pub surum: u64,
     pub yol: PathBuf,
     pub ekran: Ekran,
     mesaj: Option<(String, bool, f64)>,
@@ -95,13 +97,20 @@ impl App {
         let mut db = db;
         #[cfg(debug_assertions)]
         if cekim.is_some() && db.bos_mu() {
-            if let Err(e) = demo::doldur(&mut db) {
+            if let Err(e) = demo::doldur(&mut db).and_then(|_| {
+                if std::env::var("MASAT_TITREME").is_ok() {
+                    demo::kalabalik(&mut db)
+                } else {
+                    Ok(())
+                }
+            }) {
                 eprintln!("demo: {e}");
             }
         }
         let v = db.yukle().unwrap_or_default();
         let mut app = App {
             oz: Ozet::hesapla(&v),
+            surum: 0,
             v,
             db,
             yol,
@@ -130,6 +139,7 @@ impl App {
             Ok(v) => {
                 self.oz = Ozet::hesapla(&v);
                 self.v = v;
+                self.surum += 1;
             }
             Err(e) => self.hata(&format!("Veriler okunamadı: {e}")),
         }

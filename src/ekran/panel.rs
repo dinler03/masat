@@ -50,24 +50,58 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     ui.add_space(10.0);
 
     let ufuk = gun_ekle(&bugun, 7);
+    let vt = v.ayar.vade_takibi;
     let kalemler: Vec<AcikKalem> = {
+        // Belirsiz vadeli kalemler "vadesi gelen" sayılmaz.
         let mut k: Vec<AcikKalem> = tum_acik_kalemler(v)
             .into_iter()
             .chain(evrak_kalemleri(v))
-            .filter(|k| k.vade <= ufuk)
+            .filter(|k| vadeli(&k.vade) && k.vade <= ufuk)
             .collect();
         k.sort_by(|a, b| a.vade.cmp(&b.vade));
         k
     };
     let kol = |a: &str| {
-        vec![
-            (a.to_string(), 34.0, 'L'),
-            ("Belge".into(), 24.0, 'L'),
-            ("Vade".into(), 22.0, 'L'),
-            ("Tutar".into(), 20.0, 'R'),
-        ]
+        if vt {
+            vec![
+                (a.to_string(), 34.0, 'L'),
+                ("Belge".into(), 24.0, 'L'),
+                ("Vade".into(), 22.0, 'L'),
+                ("Tutar".into(), 20.0, 'R'),
+            ]
+        } else {
+            vec![
+                ("Cari".to_string(), 58.0, 'L'),
+                ("Kod".into(), 18.0, 'L'),
+                ("Bakiye".into(), 24.0, 'R'),
+            ]
+        }
+    };
+    // Vade takibi kapalıyken: en yüksek alacak / borç bakiyeleri.
+    let bakiye_liste = |alacak: bool| -> (Vec<Vec<String>>, Vec<u8>) {
+        let mut l: Vec<(&crate::db::Cari, f64)> = v
+            .cariler
+            .iter()
+            .map(|c| (c, oz.bakiye(c.id)))
+            .filter(|(_, b)| if alacak { *b > 0.005 } else { *b < -0.005 })
+            .collect();
+        l.sort_by(|a, b| {
+            b.1.abs()
+                .total_cmp(&a.1.abs())
+                .then_with(|| a.0.unvan.cmp(&b.0.unvan))
+        });
+        let s: Vec<Vec<String>> = l
+            .iter()
+            .take(8)
+            .map(|(c, b)| vec![c.unvan.clone(), c.kod.clone(), para(b.abs())])
+            .collect();
+        let n = s.len();
+        (s, vec![0; n])
     };
     let liste = |alacak: bool| -> (Vec<Vec<String>>, Vec<u8>) {
+        if !vt {
+            return bakiye_liste(alacak);
+        }
         let k: Vec<&AcikKalem> = kalemler.iter().filter(|k| k.alacak == alacak).collect();
         (
             k.iter()
@@ -118,9 +152,23 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     let mut git = None;
 
     ui.columns(2, |c| {
-        alt_baslik(&mut c[0], "Vadesi gelen tahsilatlar (7 gün)");
+        alt_baslik(
+            &mut c[0],
+            if vt {
+                "Vadesi gelen tahsilatlar (7 gün)"
+            } else {
+                "En yüksek alacaklar"
+            },
+        );
         if ta.is_empty() {
-            c[0].label(RichText::new("Bu hafta tahsil edilecek alacak yok.").color(SOLUK));
+            c[0].label(
+                RichText::new(if vt {
+                    "Bu hafta tahsil edilecek alacak yok."
+                } else {
+                    "Alacaklı olduğunuz cari yok."
+                })
+                .color(SOLUK),
+            );
         } else if tablo(&mut c[0], "p_ths", &kol("Müşteri"), &ta, &tv, None, 190.0).is_some() {
             git = Some(Ekran::Cari);
         }
@@ -147,9 +195,23 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             git = Some(Ekran::Stok);
         }
 
-        alt_baslik(&mut c[1], "Vadesi gelen ödemeler (7 gün)");
+        alt_baslik(
+            &mut c[1],
+            if vt {
+                "Vadesi gelen ödemeler (7 gün)"
+            } else {
+                "En yüksek borçlar"
+            },
+        );
         if oa.is_empty() {
-            c[1].label(RichText::new("Bu hafta ödenecek borç yok.").color(SOLUK));
+            c[1].label(
+                RichText::new(if vt {
+                    "Bu hafta ödenecek borç yok."
+                } else {
+                    "Borçlu olduğunuz cari yok."
+                })
+                .color(SOLUK),
+            );
         } else if tablo(&mut c[1], "p_tdy", &kol("Tedarikçi"), &oa, &ov, None, 190.0).is_some() {
             git = Some(Ekran::Cari);
         }

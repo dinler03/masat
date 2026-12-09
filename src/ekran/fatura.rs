@@ -29,12 +29,21 @@ pub struct Editor {
     tur: Tur,
     cari: Option<i64>,
     tarih: String,
-    vade: String,
+    /// VADE_TIPLERI içindeki sıra: 0 yok, 1 belirsiz, 2 gün.
+    vade_tip: usize,
+    vade_gun: String,
     aciklama: String,
     hesap: Option<i64>,
     satirlar: Vec<SatirEd>,
     eski: Vec<Satir>,
 }
+
+/// Fatura vadesi seçenekleri. Yok: fatura tarihinde ödenir. Belirsiz: vade tarihi yok, hiç gecikmiş sayılmaz.
+/// Gün: fatura tarihinden itibaren girilen gün kadar sonra.
+const VADE_TIPLERI: [&str; 3] = ["Yok", "Belirsiz", "Gün"];
+const VADE_YOK: usize = 0;
+const VADE_BELIRSIZ: usize = 1;
+const VADE_GUN: usize = 2;
 
 pub fn yeni(app: &mut App, tur: Tur) {
     let kasa = app.v.hesaplar.first().map(|h| h.id);
@@ -42,7 +51,7 @@ pub fn yeni(app: &mut App, tur: Tur) {
         no: app.v.sonraki_no(tur),
         tur,
         tarih: tarih(&bugun()),
-        vade: tarih(&bugun()),
+        vade_tip: VADE_YOK,
         hesap: kasa,
         satirlar: vec![SatirEd::default()],
         ..Default::default()
@@ -71,7 +80,18 @@ pub(crate) fn duzenle(app: &mut App, id: i64) {
         tur: f.tur,
         cari: f.cari_id,
         tarih: tarih(&f.tarih),
-        vade: tarih(&f.vade),
+        vade_tip: if f.vade.is_empty() {
+            VADE_BELIRSIZ
+        } else if gun(&f.vade) > gun(&f.tarih) {
+            VADE_GUN
+        } else {
+            VADE_YOK
+        },
+        vade_gun: if !f.vade.is_empty() && gun(&f.vade) > gun(&f.tarih) {
+            (gun(&f.vade) - gun(&f.tarih)).to_string()
+        } else {
+            String::new()
+        },
         aciklama: f.aciklama.clone(),
         hesap: f.hesap_id,
         satirlar,
@@ -83,11 +103,13 @@ pub(crate) fn duzenle(app: &mut App, id: i64) {
 pub fn cari_ata(e: &mut Editor, v: &Veri, cid: i64) {
     e.cari = Some(cid);
     if let Some(c) = v.cari(cid) {
-        if let Some(t) = iso(&e.tarih).filter(|t| !t.is_empty()) {
-            e.vade = tarih(&gun_ekle(&t, c.vade_gun));
-        }
         if c.vade_gun > 0 {
+            e.vade_tip = VADE_GUN;
+            e.vade_gun = c.vade_gun.to_string();
             e.hesap = None;
+        } else {
+            e.vade_tip = VADE_YOK;
+            e.vade_gun.clear();
         }
     }
 }
@@ -137,13 +159,14 @@ fn liste(app: &mut App, ui: &mut Ui) {
         tarih_araligi(ui, &mut d.bas, &mut d.bit);
     });
     let Some((bas, bit)) = aralik(&d.bas, &d.bit) else {
-        ui.colored_label(KIRMIZI, "Tarih biçimi GG.AA.YYYY olmalı.");
+        ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
     let v = &app.v;
+    let vade_takip = v.ayar.vade_takibi;
     let gecikmis: HashSet<String> = tum_acik_kalemler(v)
         .into_iter()
-        .filter(|k| gecikme(&k.vade) > 0)
+        .filter(|k| vade_takip && gecikme(&k.vade) > 0)
         .map(|k| k.belge)
         .collect();
     let ara = kucuk(d.ara.trim());
@@ -159,7 +182,7 @@ fn liste(app: &mut App, ui: &mut Ui) {
                     || kucuk(&v.cari_ad(f.cari_id)).contains(&ara))
         })
         .collect();
-    let kol: Vec<(String, f64, char)> = [
+    let mut kol: Vec<(String, f64, char)> = [
         ("No", 13.0, 'L'),
         ("Tarih", 12.0, 'L'),
         ("Tür", 13.0, 'L'),
@@ -172,7 +195,7 @@ fn liste(app: &mut App, ui: &mut Ui) {
     .iter()
     .map(|k| (k.0.to_string(), k.1, k.2))
     .collect();
-    let sat: Vec<Vec<String>> = fl
+    let mut sat: Vec<Vec<String>> = fl
         .iter()
         .map(|f| {
             vec![
@@ -185,7 +208,7 @@ fn liste(app: &mut App, ui: &mut Ui) {
                 } else if gecikmis.contains(&f.no) {
                     vade_metni(&f.vade)
                 } else {
-                    tarih(&f.vade)
+                    crate::rapor::fatura_vade(&f.vade, &f.tarih)
                 },
                 f.hesap_id
                     .map(|h| v.hesap_ad(h))
@@ -199,6 +222,12 @@ fn liste(app: &mut App, ui: &mut Ui) {
         .iter()
         .map(|f| if gecikmis.contains(&f.no) { 1 } else { 0 })
         .collect();
+    if !vade_takip {
+        kol.remove(4);
+        for s in &mut sat {
+            s.remove(4);
+        }
+    }
     let secili = fl.iter().position(|f| Some(f.id) == d.secili);
     let h = ui.available_height() - 90.0;
     let sc = super::liste(ui, "f_liste", &kol, &sat, &vurgu, secili, h.max(200.0));
@@ -308,7 +337,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
             if ui.button("Vazgeç").clicked() {
                 kapat = true;
             }
-            if ui.button("Kaydet ve PDF").clicked() {
+            if ui.button("Kaydet ve PDF al").clicked() {
                 kaydet = 2;
             }
             if ui.add(birincil("Kaydet")).on_hover_text("Ctrl+S").clicked() || kaydet_tusu(ui.ctx())
@@ -346,7 +375,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
                             &mut e.cari,
                             &cariler,
                             Some("Cari yok (peşin)"),
-                            280.0,
+                            250.0,
                         ) {
                             match e.cari {
                                 Some(c) => cari_ata(&mut e, v, c),
@@ -365,24 +394,51 @@ fn editor(app: &mut App, ui: &mut Ui) {
                         "ed_hesap",
                         &mut e.hesap,
                         &hesaplar,
-                        Some("Açık hesap (vadeli)"),
-                        200.0,
+                        Some("Açık hesap (veresiye)"),
+                        180.0,
                     );
                 });
                 alan(ui, "Belge no", &mut |ui| {
-                    metin(ui, &mut e.no, 110.0, "");
+                    metin(ui, &mut e.no, 100.0, "");
                 });
                 alan(ui, "Tarih", &mut |ui| {
-                    metin(ui, &mut e.tarih, 100.0, "GG.AA.YYYY");
+                    metin(ui, &mut e.tarih, 104.0, "GG.AA.YYYY");
                 });
-                alan(ui, "Vade", &mut |ui| {
-                    ui.add_enabled(
-                        e.hesap.is_none(),
-                        egui::TextEdit::singleline(&mut e.vade)
-                            .desired_width(100.0)
-                            .hint_text("GG.AA.YYYY"),
-                    );
-                });
+                if v.ayar.vade_takibi {
+                    // Gün seçiliyse hesaplanan vade tarihi başlığın yanında gösterilir (satır pencereye sığsın).
+                    let vade_baslik = match (
+                        e.hesap.is_none() && e.vade_tip == VADE_GUN,
+                        iso(&e.tarih).filter(|t| !t.is_empty()),
+                        e.vade_gun.trim().parse::<i64>(),
+                    ) {
+                        (true, Some(t), Ok(n)) if (1..=3650).contains(&n) => {
+                            format!("Vade · {}", tarih(&gun_ekle(&t, n)))
+                        }
+                        _ => "Vade".to_string(),
+                    };
+                    alan(ui, &vade_baslik, &mut |ui| {
+                        let pesin = e.hesap.is_some();
+                        ui.add_enabled_ui(!pesin, |ui| {
+                            ui.horizontal(|ui| {
+                                let secili = if pesin { VADE_YOK } else { e.vade_tip };
+                                egui::ComboBox::from_id_salt("ed_vade")
+                                    .width(92.0)
+                                    .selected_text(VADE_TIPLERI[secili])
+                                    .show_ui(ui, |ui| {
+                                        for (i, t) in VADE_TIPLERI.iter().enumerate() {
+                                            ui.selectable_value(&mut e.vade_tip, i, *t);
+                                        }
+                                    })
+                                    .response
+                                    .on_hover_text("Yok: fatura tarihinde ödenir. Belirsiz: vade tarihi yoktur. Gün: fatura tarihinden kaç gün sonra ödeneceğini yazın.");
+                                if !pesin && e.vade_tip == VADE_GUN {
+                                    metin(ui, &mut e.vade_gun, 44.0, "30");
+                                    ui.label("gün");
+                                }
+                            });
+                        });
+                    });
+                }
             });
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Açıklama").color(SOLUK).size(13.0));
@@ -391,8 +447,8 @@ fn editor(app: &mut App, ui: &mut Ui) {
                     let b = oz.bakiye(c.id);
                     ui.add_space(12.0);
                     ui.label(RichText::new(format!("Bakiye: {} TL", para(b))).color(SOLUK));
-                    if c.vade_gun > 0 {
-                        ui.label(RichText::new(format!("Vade: {} gün", c.vade_gun)).color(SOLUK));
+                    if c.vade_gun > 0 && v.ayar.vade_takibi {
+                        ui.label(RichText::new(format!("Cari vadesi: {} gün", c.vade_gun)).color(SOLUK));
                     }
                     if c.risk > 0.0 {
                         ui.label(
@@ -425,7 +481,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
                         "Ürün / hizmet",
                         "Miktar",
                         "Birim fiyat",
-                        "İsk. %",
+                        "İsk. (%)",
                         "KDV",
                         "Tutar",
                         "",
@@ -631,7 +687,6 @@ fn dogrula(v: &Veri, e: &Editor, mut f: Fatura) -> Result<Fatura, String> {
     let t = iso(&e.tarih)
         .filter(|t| !t.is_empty())
         .ok_or("Tarih GG.AA.YYYY biçiminde olmalı.")?;
-    let vade = iso(&e.vade).ok_or("Vade tarihi GG.AA.YYYY biçiminde olmalı.")?;
     if e.no.trim().is_empty() {
         return Err("Belge numarası boş olamaz.".into());
     }
@@ -659,10 +714,31 @@ fn dogrula(v: &Veri, e: &Editor, mut f: Fatura) -> Result<Fatura, String> {
     f.no = e.no.trim().into();
     f.cari_id = e.cari;
     f.hesap_id = e.hesap;
-    f.vade = if e.hesap.is_some() || vade.is_empty() {
+    f.vade = if e.hesap.is_some() {
+        // Peşin faturada vade yoktur.
         t.clone()
+    } else if !v.ayar.vade_takibi {
+        // Vade takibi kapalı: yeni fatura belirsiz vadeli, düzenlenen fatura eski vadesini korur.
+        v.faturalar
+            .iter()
+            .find(|x| x.id == e.id)
+            .map(|x| x.vade.clone())
+            .unwrap_or_default()
     } else {
-        vade
+        match e.vade_tip {
+            VADE_BELIRSIZ => String::new(),
+            VADE_GUN => {
+                let n: i64 = e
+                    .vade_gun
+                    .trim()
+                    .parse()
+                    .ok()
+                    .filter(|n| (1..=3650).contains(n))
+                    .ok_or("Vade gün sayısı 1 ile 3650 arasında bir tam sayı olmalı.")?;
+                gun_ekle(&t, n)
+            }
+            _ => t.clone(),
+        }
     };
     f.tarih = t;
     f.aciklama = e.aciklama.trim().into();

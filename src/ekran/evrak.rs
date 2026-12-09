@@ -233,7 +233,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         d.secili = Some(el[i].id);
     }
     if el.is_empty() {
-        ui.label(RichText::new(if d.verilen { "Vadesi bekleyen verilen çek veya senet yok." } else { "Portföyde bekleyen çek veya senet yok. Müşteriden aldığınız evrakı Alınan çek / senet ile girin." }).color(SOLUK));
+        ui.label(RichText::new(if d.verilen { "Vadesi bekleyen verilen çek veya senet yok." } else { "Portföyde bekleyen çek veya senet yok. Müşteriden aldığınız evrakı “Alınan çek / senet” düğmesiyle girin." }).color(SOLUK));
     }
     let toplam: f64 = el.iter().map(|e| e.tutar).sum();
 
@@ -297,7 +297,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                         .button(if e.alinan {
                             "Portföye geri al"
                         } else {
-                            "Ödenecek'e geri al"
+                            "“Ödenecek” durumuna geri al"
                         })
                         .on_hover_text("Son durum değişikliğini geri alır")
                         .clicked()
@@ -424,9 +424,9 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                 satir(
                     ui,
                     if f.alinan {
-                        "Alış tarihi"
+                        "Alındığı tarih"
                     } else {
-                        "Veriliş tarihi"
+                        "Verildiği tarih"
                     },
                     |ui| {
                         metin(ui, &mut f.tarih, 110.0, "GG.AA.YYYY");
@@ -569,7 +569,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
         if kaydet {
             let t = iso(&x.tarih).filter(|t| !t.is_empty());
             let hata = if t.is_none() {
-                Some("Tarih GG.AA.YYYY olmalı.")
+                Some("Tarih GG.AA.YYYY biçiminde olmalı.")
             } else if (x.durum == "Tahsil edildi" || x.durum == "Ödendi") && x.hesap.is_none() {
                 Some("Hesap seçin.")
             } else if x.durum == "Ciro edildi" && (x.ciro.is_none() || x.ciro == e.cari_id) {

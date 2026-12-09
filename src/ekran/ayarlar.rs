@@ -43,6 +43,7 @@ fn yedekler() -> Vec<PathBuf> {
 pub fn goster(app: &mut App, ui: &mut Ui) {
     baslik(ui, "Ayarlar", |_| {});
     let mut islem = 0;
+    let mut vade_takibi = app.v.ayar.vade_takibi;
     let mut geri: Option<PathBuf> = None;
     egui::ScrollArea::vertical().show(ui, |ui| {
         ui.columns(2, |c| {
@@ -52,7 +53,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             ui.add_space(4.0);
             let f = &mut app.ayar.f;
             form_izgara(ui, "firma", |ui| {
-                satir(ui, "Ünvan", |ui| { metin(ui, &mut f.unvan, 320.0, "Örnek Et Ürünleri Ltd. Şti."); });
+                satir(ui, "Unvan", |ui| { metin(ui, &mut f.unvan, 320.0, "Örnek Et Ürünleri Ltd. Şti."); });
                 satir(ui, "VKN / TCKN", |ui| { metin(ui, &mut f.vkn, 160.0, ""); });
                 satir(ui, "Vergi dairesi", |ui| { metin(ui, &mut f.vd, 220.0, ""); });
                 satir(ui, "Adres", |ui| { ui.add(egui::TextEdit::multiline(&mut f.adres).desired_width(320.0).desired_rows(2)); });
@@ -74,6 +75,18 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             ui.horizontal(|ui| { if ui.add(birincil("Firma bilgilerini kaydet")).clicked() { islem = 1; } });
 
             let ui = &mut c[1];
+            alt_baslik(ui, "Genel ayarlar");
+            if ui.checkbox(&mut vade_takibi, "Vade takibini kullan").changed() {
+                islem = 4;
+            }
+            ui.label(
+                RichText::new(
+                    "Kapatıldığında faturada vade seçimi, vadesi geçen uyarıları, ana paneldeki vade listeleri ve yaşlandırma raporları gizlenir; yeni faturalar vadesi belirsiz olarak kaydedilir. Kayıtlı vadeler silinmez; ayar yeniden açıldığında geri gelir.",
+                )
+                .small()
+                .color(SOLUK),
+            );
+            ui.add_space(14.0);
             alt_baslik(ui, "Yedekleme");
             ui.label(RichText::new("Yedekler veri klasöründeki Yedekler dizinine kaydedilir. Düzenli olarak bir USB belleğe de kopyalayın.").color(SOLUK));
             ui.horizontal(|ui| {
@@ -98,7 +111,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             alt_baslik(ui, "Hakkında");
             ui.label(RichText::new(format!("Masat ön muhasebe, sürüm {}", env!("CARGO_PKG_VERSION"))).strong());
             ui.label(RichText::new("Çevrimdışı çalışır; verileriniz yalnızca bu bilgisayarda tutulur. Üretilen PDF faturalar bilgi amaçlıdır, e-Fatura / e-Arşiv yerine geçmez.").color(SOLUK));
-            ui.label(RichText::new("Telif hakkı (C) 2026 dinler03. Bu program özgür yazılımdır; GNU Genel Kamu Lisansı (GPL) sürüm 3 veya sonraki bir sürümü koşullarıyla dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.").small().color(SOLUK));
+            ui.label(RichText::new("Telif hakkı © 2026 dinler03. Bu program özgür yazılımdır; GNU Genel Kamu Lisansı (GPL) sürüm 3 veya sonraki bir sürümü koşullarıyla dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.").small().color(SOLUK));
         });
     });
     match islem {
@@ -114,6 +127,17 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             app.sonuc(r, &format!("Yedek alındı: {}", p.display()));
         }
         3 => ac(&veri_dir()),
+        4 => {
+            let r = app.db.ayar(&crate::db::Ayar { vade_takibi });
+            app.sonuc(
+                r,
+                if vade_takibi {
+                    "Vade takibi açıldı."
+                } else {
+                    "Vade takibi kapatıldı."
+                },
+            );
+        }
         _ => {}
     }
     if let Some(p) = geri {

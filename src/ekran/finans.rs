@@ -200,13 +200,13 @@ fn hesap_detay(app: &mut App, ui: &mut Ui) {
     });
     tarih_araligi(ui, &mut app.kasa.bas, &mut app.kasa.bit);
     let Some((bas, bit)) = aralik(&app.kasa.bas, &app.kasa.bit) else {
-        ui.colored_label(KIRMIZI, "Tarih biçimi GG.AA.YYYY olmalı.");
+        ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
     let yh = ui.available_height() - 50.0;
     if app.kasa.tum {
         let r = crate::rapor::hesap_ekstre(&app.v, h.id, &bas, &bit);
-        rapor_goster(ui, "k_ekstre", &r, yh - 60.0);
+        rapor_goster(ui, "k_ekstre", &r, yh + 44.0);
     } else {
         let v = &app.v;
         let fl: Vec<&Fin> = v
@@ -334,7 +334,10 @@ fn hesap_detay(app: &mut App, ui: &mut Ui) {
             })
         }
         3 => app.onayla(
-            format!("{} hesabı silinecek. Hareketi olan hesap silinemez.", h.ad),
+            format!(
+                "{} hesabı silinecek. Hareketi olan hesap silinemez. Bu işlem geri alınamaz.",
+                h.ad
+            ),
             Onay::Sil("hesap", h.id),
         ),
         _ => {}
@@ -374,7 +377,7 @@ pub fn gider_goster(app: &mut App, ui: &mut Ui) {
         tarih_araligi(ui, &mut d.bas, &mut d.bit);
     });
     let Some((bas, bit)) = aralik(&d.bas, &d.bit) else {
-        ui.colored_label(KIRMIZI, "Tarih biçimi GG.AA.YYYY olmalı.");
+        ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
     let v = &app.v;

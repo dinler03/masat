@@ -90,8 +90,8 @@ impl Tur {
         match self {
             Tur::Satis => "Satış",
             Tur::Alis => "Alış",
-            Tur::SatisIade => "Satış iade",
-            Tur::AlisIade => "Alış iade",
+            Tur::SatisIade => "Satış iadesi",
+            Tur::AlisIade => "Alış iadesi",
         }
     }
     pub fn onek(self) -> &'static str {
@@ -187,7 +187,7 @@ pub const GIDER_KATEGORILERI: [&str; 9] = [
     "Kira",
     "Elektrik",
     "Su",
-    "Doğalgaz",
+    "Doğal gaz",
     "Personel",
     "Yakıt",
     "Nakliye",
@@ -263,9 +263,23 @@ impl Evrak {
     }
 }
 
+/// Programın genel ayarları (ayar tablosunda anahtar/değer olarak saklanır).
+#[derive(Clone, Debug)]
+pub struct Ayar {
+    /// Kapalıyken vade alanları, vadesi geçen uyarıları ve yaşlandırma raporları gizlenir;
+    /// yeni faturalar vadesi belirsiz olarak kaydedilir.
+    pub vade_takibi: bool,
+}
+impl Default for Ayar {
+    fn default() -> Self {
+        Ayar { vade_takibi: true }
+    }
+}
+
 #[derive(Default)]
 pub struct Veri {
     pub firma: Firma,
+    pub ayar: Ayar,
     pub cariler: Vec<Cari>,
     pub urunler: Vec<Urun>,
     pub faturalar: Vec<Fatura>,
@@ -321,6 +335,7 @@ impl Veri {
 }
 
 const SEMA: &str = "
+CREATE TABLE IF NOT EXISTS ayar(anahtar TEXT PRIMARY KEY, deger TEXT);
 CREATE TABLE IF NOT EXISTS firma(id INTEGER PRIMARY KEY CHECK(id=1), unvan TEXT, vkn TEXT, vd TEXT, adres TEXT, tel TEXT, eposta TEXT, iban TEXT, logo TEXT);
 CREATE TABLE IF NOT EXISTS cari(id INTEGER PRIMARY KEY, kod TEXT, unvan TEXT NOT NULL, tip TEXT, vkn TEXT, vd TEXT, adres TEXT, tel TEXT, eposta TEXT, vade_gun INTEGER DEFAULT 0, risk REAL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS urun(id INTEGER PRIMARY KEY, kod TEXT, barkod TEXT, ad TEXT NOT NULL, kategori TEXT, birim TEXT, kdv REAL, alis REAL, satis REAL, min_stok REAL);
@@ -531,8 +546,18 @@ impl Db {
                 aciklama: s(r, 14)
             })
         );
+        let ayarlar: std::collections::HashMap<String, String> = liste!(
+            "SELECT anahtar, deger FROM ayar",
+            |r| Ok((s(r, 0), s(r, 1)))
+        )
+        .into_iter()
+        .collect();
+        let ayar = Ayar {
+            vade_takibi: ayarlar.get("vade_takibi").is_none_or(|d| d != "0"),
+        };
         Ok(Veri {
             firma,
+            ayar,
             cariler,
             urunler,
             faturalar,
@@ -586,6 +611,15 @@ impl Db {
             })
     }
 
+    pub fn ayar(&self, a: &Ayar) -> Sonuc<()> {
+        self.c
+            .execute(
+                "INSERT INTO ayar(anahtar, deger) VALUES('vade_takibi', ?) ON CONFLICT(anahtar) DO UPDATE SET deger = excluded.deger",
+                [if a.vade_takibi { "1" } else { "0" }],
+            )
+            .map(|_| ())
+            .map_err(h)
+    }
     pub fn firma(&self, f: &Firma) -> Sonuc<()> {
         self.c.execute("UPDATE firma SET unvan=?, vkn=?, vd=?, adres=?, tel=?, eposta=?, iban=?, logo=? WHERE id=1",
             params![f.unvan, f.vkn, f.vd, f.adres, f.tel, f.eposta, f.iban, f.logo]).map(|_| ()).map_err(h)

@@ -13,6 +13,8 @@ pub struct Durum {
     bas: String,
     bit: String,
     pub(crate) form: Option<Form>,
+    /// Ekstrede fatura kalemleri gizlensin mi (varsayılan: gösterilir).
+    kalemsiz: bool,
 }
 impl Durum {
     pub fn acik(&self) -> bool {
@@ -58,7 +60,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             ui,
             &mut app.cari.ara,
             240.0,
-            "Ünvan, kod, telefon, VKN ara (Ctrl+F)",
+            "Unvan, kod, telefon, VKN ara (Ctrl+F)",
         );
         egui::ComboBox::from_id_salt("c_tip")
             .selected_text(if app.cari.tip.is_empty() {
@@ -75,8 +77,10 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     });
     let v = &app.v;
     let ara = kucuk(app.cari.ara.trim());
+    let vadeli_takip = v.ayar.vade_takibi;
     let gecikmis: std::collections::HashMap<i64, f64> = tum_acik_kalemler(v)
         .into_iter()
+        .filter(|_| vadeli_takip)
         .filter(|k| gecikme(&k.vade) > 0)
         .fold(Default::default(), |mut m, k| {
             *m.entry(k.cari_id).or_default() += if k.alacak { k.kalan } else { -k.kalan };
@@ -95,11 +99,12 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         .collect();
     let kol: Vec<(String, f64, char)> = [
         ("Kod", 14.0, 'L'),
-        ("Ünvan", 38.0, 'L'),
+        ("Unvan", 38.0, 'L'),
         ("Bakiye", 24.0, 'R'),
         ("Vadesi geçen", 24.0, 'R'),
     ]
     .iter()
+    .take(if vadeli_takip { 4 } else { 3 })
     .map(|k| (k.0.to_string(), k.1, k.2))
     .collect();
     let sat: Vec<Vec<String>> = cl
@@ -127,7 +132,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             let sc = liste(ui, "c_liste", &kol, &sat, &vurgu, secili_i, h - 20.0);
             tik = sc.tik;
             kl = if sc.ac { 4 } else if sc.sil { 5 } else { 0 };
-            if sat.is_empty() { ui.label(RichText::new("Kayıtlı cari yok. Yeni cari düğmesiyle müşteri veya tedarikçi ekleyin.").color(SOLUK)); }
+            if sat.is_empty() { ui.label(RichText::new("Kayıtlı cari yok. “Yeni cari” düğmesiyle müşteri veya tedarikçi ekleyin.").color(SOLUK)); }
         });
         s.empty();
         s.cell(|ui| detay(app, ui));
@@ -150,7 +155,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
         return;
     };
     let b = app.oz.bakiye(c.id);
-    ui.label(RichText::new(&c.unvan).size(20.0).strong());
+    ui.add(egui::Label::new(RichText::new(&c.unvan).size(20.0).strong()).truncate());
     ui.label(
         RichText::new(
             [
@@ -205,7 +210,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
             if b > c.risk { KIRMIZI } else { INK },
         ));
     }
-    if c.vade_gun > 0 {
+    if c.vade_gun > 0 && app.v.ayar.vade_takibi {
         k.push(("Vade", format!("{} gün", c.vade_gun), INK));
     }
     kartlar(ui, &k);
@@ -231,15 +236,38 @@ fn detay(app: &mut App, ui: &mut Ui) {
         }
     });
     tarih_araligi(ui, &mut app.cari.bas, &mut app.cari.bit);
+    let mut kalemli = !app.cari.kalemsiz;
+    if ui
+        .checkbox(&mut kalemli, "Fatura kalemlerini göster")
+        .on_hover_text(
+            "Ekstrede ve PDF'te her faturanın kalemleri, faturanın altında küçük yazıyla listelenir.",
+        )
+        .changed()
+    {
+        app.cari.kalemsiz = !kalemli;
+    }
     let Some((bas, bit)) = aralik(&app.cari.bas, &app.cari.bit) else {
-        ui.colored_label(KIRMIZI, "Tarih biçimi GG.AA.YYYY olmalı.");
+        ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
-    let r = crate::rapor::cari_ekstre(&app.v, c.id, &bas, &bit);
-    // Ekranda vade sütunu gösterilmez (PDF'te vardır).
-    let ekran = r.sutun_cikar(&["Vade"]);
-    let h = ui.available_height() - 110.0;
-    rapor_goster(ui, "c_ekstre", &ekran, h.max(150.0));
+    let mut r = crate::rapor::cari_ekstre(&app.v, c.id, &bas, &bit, kalemli);
+    if !app.v.ayar.vade_takibi {
+        r = r.sutun_cikar(&["Vade"]);
+    }
+    // Ekranda vade sütunu gösterilmez (PDF'te vardır); dar panelde açıklamaya yer kalsın.
+    let mut ekran = r.sutun_cikar(&["Vade"]);
+    // Dar panelde tarih ve belge no kesilmesin; kalem metinleri zaten boş sütunlara taşabiliyor.
+    for k in &mut ekran.kolonlar {
+        k.1 = match k.0.as_str() {
+            "Tarih" => 20.0,
+            "Belge" => 19.0,
+            "Açıklama" => 29.0,
+            "Bakiye" => 20.0,
+            _ => 18.0,
+        };
+    }
+    let h = ui.available_height() - 6.0;
+    rapor_goster(ui, "c_ekstre", &ekran, h);
     match islem {
         1 => super::finans::fin_ac(app, "Tahsilat", Some(c.id)),
         2 => super::finans::fin_ac(app, "Tediye", Some(c.id)),
@@ -256,6 +284,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
     let Some(mut f) = app.cari.form.take() else {
         return;
     };
+    let vadeli_takip = app.v.ayar.vade_takibi;
     let mut kaydet = false;
     let kapat = pencere(
         ctx,
@@ -268,7 +297,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
         520.0,
         |ui| {
             form_izgara(ui, "cf", |ui| {
-                satir(ui, "Ünvan / ad soyad", |ui| {
+                satir(ui, "Unvan / ad soyad", |ui| {
                     metin(ui, &mut f.unvan, 340.0, "Öztürk Kasap Ltd. Şti.");
                 });
                 satir(ui, "Kod", |ui| {
@@ -296,9 +325,11 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                 satir(ui, "E-posta", |ui| {
                     metin(ui, &mut f.eposta, 240.0, "");
                 });
-                satir(ui, "Vade (gün)", |ui| {
-                    metin(ui, &mut f.vade, 70.0, "0");
-                });
+                if vadeli_takip {
+                    satir(ui, "Vade (gün)", |ui| {
+                        metin(ui, &mut f.vade, 70.0, "0");
+                    });
+                }
                 satir(ui, "Risk limiti (TL)", |ui| {
                     metin(ui, &mut f.risk, 120.0, "Sınırsız");
                 });
@@ -310,18 +341,18 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
     if kaydet {
         let vkn = f.vkn.trim();
         let hata = if f.unvan.trim().is_empty() {
-            Some("Ünvan boş olamaz.")
+            Some("Unvan boş olamaz.")
         } else if !vkn.is_empty()
             && !(vkn.chars().all(|c| c.is_ascii_digit()) && (vkn.len() == 10 || vkn.len() == 11))
         {
-            Some("VKN 10, TCKN 11 haneli rakam olmalı.")
+            Some("VKN 10, TCKN 11 haneli olmalı ve yalnızca rakam içermeli.")
         } else if f
             .vade
             .trim()
             .parse::<i64>()
             .map_or(!f.vade.trim().is_empty(), |g| !(0..=3650).contains(&g))
         {
-            Some("Vade 0-3650 gün arası tam sayı olmalı.")
+            Some("Vade, 0 ile 3650 arasında bir tam sayı (gün) olmalı.")
         } else if sayi(&f.risk).is_none_or(|r| r < 0.0) {
             Some("Risk limiti geçerli bir tutar olmalı.")
         } else {

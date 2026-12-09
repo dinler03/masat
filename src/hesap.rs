@@ -167,7 +167,10 @@ pub fn maliyet(
 
 pub struct CariOlay {
     pub tarih: String,
+    /// Boş metin: vadesi belirsiz.
     pub vade: String,
+    /// Olay bir faturanın kendisiyse o faturanın kimliği (ekstrede kalemleri göstermek için).
+    pub fatura_id: Option<i64>,
     pub belge: String,
     pub aciklama: String,
     pub tutar: f64,
@@ -177,14 +180,10 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
     let mut o = vec![];
     for f in v.faturalar.iter().filter(|f| f.cari_id == Some(cid)) {
         let t = f.tur.yon() * f.toplam();
-        let vade = if f.vade.is_empty() {
-            f.tarih.clone()
-        } else {
-            f.vade.clone()
-        };
         o.push(CariOlay {
             tarih: f.tarih.clone(),
-            vade,
+            vade: f.vade.clone(),
+            fatura_id: Some(f.id),
             belge: f.no.clone(),
             aciklama: f.tur.ad().into(),
             tutar: t,
@@ -193,6 +192,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
             o.push(CariOlay {
                 tarih: f.tarih.clone(),
                 vade: f.tarih.clone(),
+                fatura_id: None,
                 belge: f.no.clone(),
                 aciklama: format!("Peşin ({})", v.hesap_ad(h)),
                 tutar: -t,
@@ -213,6 +213,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
         o.push(CariOlay {
             tarih: x.tarih.clone(),
             vade: x.tarih.clone(),
+            fatura_id: None,
             belge: format!(
                 "{}-{}",
                 if x.tur == "Tahsilat" { "THS" } else { "TDY" },
@@ -229,6 +230,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
                 o.push(CariOlay {
                     tarih: e.tarih.clone(),
                     vade: e.tarih.clone(),
+                    fatura_id: None,
                     belge: b.clone(),
                     aciklama: format!("Alınan {} (vade {})", kucuk(&e.tur), tarih(&e.vade)),
                     tutar: -e.tutar,
@@ -237,6 +239,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
                     o.push(CariOlay {
                         tarih: e.durum_tarih.clone(),
                         vade: e.durum_tarih.clone(),
+                        fatura_id: None,
                         belge: b.clone(),
                         aciklama: format!("{} {}", e.tur, kucuk(&e.durum)),
                         tutar: e.tutar,
@@ -246,6 +249,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
                 o.push(CariOlay {
                     tarih: e.tarih.clone(),
                     vade: e.tarih.clone(),
+                    fatura_id: None,
                     belge: b.clone(),
                     aciklama: format!("Verilen {} (vade {})", kucuk(&e.tur), tarih(&e.vade)),
                     tutar: e.tutar,
@@ -254,6 +258,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
                     o.push(CariOlay {
                         tarih: e.durum_tarih.clone(),
                         vade: e.durum_tarih.clone(),
+                        fatura_id: None,
                         belge: b.clone(),
                         aciklama: format!("{} iade alındı", e.tur),
                         tutar: -e.tutar,
@@ -265,6 +270,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
             o.push(CariOlay {
                 tarih: e.durum_tarih.clone(),
                 vade: e.durum_tarih.clone(),
+                fatura_id: None,
                 belge: b,
                 aciklama: format!("Ciro edilen {} (vade {})", kucuk(&e.tur), tarih(&e.vade)),
                 tutar: e.tutar,
@@ -385,7 +391,8 @@ pub fn acik_kalemler(v: &Veri, cid: i64) -> Vec<AcikKalem> {
         .map(|o| o.tutar.abs())
         .sum();
     let mut kalemler: Vec<&CariOlay> = ol.iter().filter(|o| (o.tutar > 0.0) == alacak).collect();
-    kalemler.sort_by(|a, b| a.vade.cmp(&b.vade));
+    // Belirsiz vadeli belgeler mahsup sırasında kendi tarihleriyle yer alır.
+    kalemler.sort_by(|a, b| sira_vade(&a.vade, &a.tarih).cmp(sira_vade(&b.vade, &b.tarih)));
     let mut sonuc = vec![];
     for k in kalemler {
         let t = k.tutar.abs();
@@ -409,14 +416,28 @@ pub fn tum_acik_kalemler(v: &Veri) -> Vec<AcikKalem> {
         .iter()
         .flat_map(|c| acik_kalemler(v, c.id))
         .collect();
-    o.sort_by(|a, b| a.vade.cmp(&b.vade));
+    // Belirsiz vadeliler en sona.
+    o.sort_by(|a, b| (a.vade.is_empty(), &a.vade).cmp(&(b.vade.is_empty(), &b.vade)));
     o
 }
-/// Vadeden bu yana geçen gün (negatifse vadeye kalan gün).
+fn sira_vade<'a>(vade: &'a str, tarih: &'a str) -> &'a str {
+    if vade.is_empty() { tarih } else { vade }
+}
+/// Vadesi belirsiz (boş) değilse true.
+pub fn vadeli(vade: &str) -> bool {
+    !vade.is_empty()
+}
+/// Vadeden bu yana geçen gün (negatifse vadeye kalan gün). Belirsiz vade hiçbir zaman gecikmiş sayılmaz.
 pub fn gecikme(vade: &str) -> i64 {
+    if !vadeli(vade) {
+        return i64::MIN / 2;
+    }
     gun(&bugun()) - gun(vade)
 }
 pub fn vade_metni(vade: &str) -> String {
+    if !vadeli(vade) {
+        return "Belirsiz".into();
+    }
     match gecikme(vade) {
         0 => "Bugün".into(),
         g if g > 0 => format!("{g} gün geçti"),

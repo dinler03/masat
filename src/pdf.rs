@@ -257,6 +257,27 @@ impl Belge {
         };
         baslik(self);
         for (i, s) in satirlar.iter().enumerate() {
+            // Alt satır (vurgu 3, ör. fatura kalemi): daha alçak, küçük ve gri; metin boş sütunlara taşabilir.
+            if vurgu.get(i) == Some(&3) {
+                let rh2 = rh * 0.72;
+                if self.yer(rh2) {
+                    baslik(self);
+                }
+                let m = self.m;
+                self.renk(GRI);
+                self.y += rh2 * 0.68;
+                let mut x = m;
+                for (j, (v, gw)) in s.iter().zip(&w).enumerate() {
+                    if !v.is_empty() {
+                        let kalan: f64 = w[j..].iter().sum();
+                        self.yaz(x + 12.0, v, pt - 1.5, false, 'L', kalan - 16.0);
+                        break;
+                    }
+                    x += gw;
+                }
+                self.y += rh2 * 0.32;
+                continue;
+            }
             if self.yer(rh) {
                 baslik(self);
             }
@@ -385,7 +406,7 @@ fn firma_basligi(b: &mut Belge, f: &Firma) {
     b.yaz(
         m,
         if f.unvan.is_empty() {
-            "Firma ünvanı (Ayarlar > Firma bilgileri)"
+            "Firma unvanı (Ayarlar > Firma bilgileri)"
         } else {
             &f.unvan
         },
@@ -417,7 +438,13 @@ fn firma_basligi(b: &mut Belge, f: &Firma) {
 pub fn rapor(r: &Rapor, f: &Firma) -> Vec<u8> {
     let mut b = Belge::new(
         r.yatay,
-        &format!("{}  ·  Masat ön muhasebe  ·  {}", f.unvan, tarih(&bugun())),
+        // Firma adı boşsa alt bilgi "·" ile başlamasın.
+        &[f.unvan.as_str(), "Masat ön muhasebe", &tarih(&bugun())]
+            .iter()
+            .filter(|x| !x.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("  ·  "),
     );
     let m = b.m;
     b.renk(GRI);
@@ -491,19 +518,13 @@ pub fn fatura(fat: &Fatura, v: &Veri) -> Vec<u8> {
         Some(h) => format!("Peşin ({})", v.hesap_ad(h)),
         None => "Açık hesap".into(),
     };
-    for (a, d) in [
-        ("Belge no", fat.no.clone()),
-        ("Tarih", tarih(&fat.tarih)),
-        (
-            "Vade",
-            tarih(if fat.vade.is_empty() {
-                &fat.tarih
-            } else {
-                &fat.vade
-            }),
-        ),
-        ("Ödeme", odeme),
-    ] {
+    let mut bilgiler = vec![("Belge no", fat.no.clone()), ("Tarih", tarih(&fat.tarih))];
+    // Peşin faturada ve vade takibi kapalıyken vade satırı basılmaz.
+    if v.ayar.vade_takibi && fat.hesap_id.is_none() {
+        bilgiler.push(("Vade", crate::rapor::fatura_vade(&fat.vade, &fat.tarih)));
+    }
+    bilgiler.push(("Ödeme", odeme));
+    for (a, d) in bilgiler {
         b.y += 15.0;
         b.renk(GRI);
         b.yaz(kx, a, 9.0, false, 'L', 0.0);

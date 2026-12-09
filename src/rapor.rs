@@ -11,7 +11,7 @@ pub struct Rapor {
     /// (başlık, göreli genişlik, hizalama 'L' | 'R' | 'C')
     pub kolonlar: Vec<(String, f64, char)>,
     pub satirlar: Vec<Vec<String>>,
-    /// Satır vurgusu: 0 yok, 1 kırmızı (uyarı/zarar), 2 yeşil.
+    /// Satır vurgusu: 0 yok, 1 kırmızı (uyarı/zarar), 2 yeşil, 3 alt satır (fatura kalemi: küçük ve soluk yazılır).
     pub vurgu: Vec<u8>,
     pub ozet: Vec<(String, String)>,
     pub yatay: bool,
@@ -71,19 +71,50 @@ pub fn aralik_metni(bas: &str, bit: &str) -> String {
     )
 }
 
-pub fn cari_ekstre(v: &Veri, cid: i64, bas: &str, bit: &str) -> Rapor {
+/// Faturanın ekstredeki vade metni: boş vade "Belirsiz", fatura tarihine eşit vade "Yok".
+pub fn fatura_vade(vade: &str, tarih_: &str) -> String {
+    if vade.is_empty() {
+        "Belirsiz".into()
+    } else if vade == tarih_ {
+        "Yok".into()
+    } else {
+        tarih(vade)
+    }
+}
+/// Bir fatura kaleminin tek satırlık açıklaması: "Dana but · 25 kg × 560,00 · %1 KDV = 14.000,00".
+pub fn kalem_metni(v: &Veri, s: &Satir) -> String {
+    let u = v.urun(s.urun_id);
+    let isk = if s.isk > 0.0 {
+        format!(" · %{} isk.", tr(s.isk, 3))
+    } else {
+        String::new()
+    };
+    format!(
+        "{} · {} {} × {}{} · %{} KDV = {}",
+        v.urun_ad(s.urun_id),
+        miktar(s.miktar),
+        u.map(|u| kb(&u.birim)).unwrap_or_default(),
+        para(s.fiyat),
+        isk,
+        tr(s.kdv, 3),
+        para(s.net())
+    )
+}
+
+/// Cari hesap ekstresi. kalemler: faturaların altına kalemlerini küçük satırlar olarak ekler.
+pub fn cari_ekstre(v: &Veri, cid: i64, bas: &str, bit: &str, kalemler: bool) -> Rapor {
     let c = v.cari(cid).cloned().unwrap_or_default();
     let mut r = Rapor::yeni(
         "Cari hesap ekstresi",
         format!("{} | {}", c.unvan, aralik_metni(bas, bit)),
         &[
-            ("Tarih", 19.0, 'L'),
-            ("Belge", 17.0, 'L'),
-            ("Açıklama", 36.0, 'L'),
-            ("Vade", 18.0, 'L'),
-            ("Borç", 20.0, 'R'),
-            ("Alacak", 20.0, 'R'),
-            ("Bakiye", 22.0, 'R'),
+            ("Tarih", 16.0, 'L'),
+            ("Belge", 16.0, 'L'),
+            ("Açıklama", 46.0, 'L'),
+            ("Vade", 15.0, 'L'),
+            ("Borç", 19.0, 'R'),
+            ("Alacak", 19.0, 'R'),
+            ("Bakiye", 21.0, 'R'),
         ],
     );
     r.yatay = false;
@@ -117,12 +148,17 @@ pub fn cari_ekstre(v: &Veri, cid: i64, bas: &str, bit: &str) -> Rapor {
         } else {
             alacak -= o.tutar
         }
+        let fatura = o
+            .fatura_id
+            .and_then(|id| v.faturalar.iter().find(|f| f.id == id));
         r.ekle(
             vec![
                 tarih(&o.tarih),
                 o.belge,
                 o.aciklama,
-                tarih(&o.vade),
+                fatura
+                    .map(|f| fatura_vade(&f.vade, &f.tarih))
+                    .unwrap_or_default(),
                 if o.tutar > 0.0 {
                     para(o.tutar)
                 } else {
@@ -137,6 +173,15 @@ pub fn cari_ekstre(v: &Veri, cid: i64, bas: &str, bit: &str) -> Rapor {
             ],
             0,
         );
+        if let Some(f) = fatura.filter(|_| kalemler) {
+            for s in &f.satirlar {
+                let bos = String::new;
+                r.ekle(
+                    vec![bos(), bos(), kalem_metni(v, s), bos(), bos(), bos(), bos()],
+                    3,
+                );
+            }
+        }
     }
     r.ozet("Toplam borç", para(borc));
     r.ozet("Toplam alacak", para(alacak));
@@ -146,7 +191,7 @@ pub fn cari_ekstre(v: &Veri, cid: i64, bas: &str, bit: &str) -> Rapor {
             "{} TL ({})",
             para(b.abs()),
             if b > 0.005 {
-                "müşteri bize borçlu"
+                "cari bize borçlu"
             } else if b < -0.005 {
                 "biz borçluyuz"
             } else {
@@ -320,6 +365,7 @@ pub fn hesap_ekstre(v: &Veri, hid: i64, bas: &str, bit: &str) -> Rapor {
     r
 }
 
+#[derive(Clone)]
 pub struct KarOzet {
     pub ciro: f64,
     pub maliyet: f64,
@@ -346,12 +392,19 @@ pub fn kar_zarar(v: &Veri, bas: &str, bit: &str) -> (Rapor, KarOzet) {
             ("Satış (net)", 22.0, 'R'),
             ("Maliyet", 22.0, 'R'),
             ("Kâr / zarar", 22.0, 'R'),
-            ("Marj %", 12.0, 'R'),
+            ("Marj (%)", 12.0, 'R'),
         ],
     );
     let (_, kar) = maliyet(v, bas, bit);
     let mut ks: Vec<&KarSatir> = kar.values().collect();
-    ks.sort_by(|a, b| (b.ciro - b.maliyet).total_cmp(&(a.ciro - a.maliyet)));
+    // Eşit kârlı ürünler her seferinde aynı sırada çıksın diye ad ve kimlik de sıralamaya katılır
+    // (kaynak HashMap'in sırası her hesaplamada değişir; yoksa tablo titrer).
+    ks.sort_by(|a, b| {
+        (b.ciro - b.maliyet)
+            .total_cmp(&(a.ciro - a.maliyet))
+            .then_with(|| v.urun_ad(a.urun_id).cmp(&v.urun_ad(b.urun_id)))
+            .then(a.urun_id.cmp(&b.urun_id))
+    });
     let (mut ciro, mut mal) = (0.0, 0.0);
     for k in ks {
         let u = v.urun(k.urun_id);
@@ -460,7 +513,7 @@ pub fn satis_urun(v: &Veri, bas: &str, bit: &str) -> Rapor {
             ("Miktar", 22.0, 'R'),
             ("Ort. fiyat", 20.0, 'R'),
             ("Tutar", 24.0, 'R'),
-            ("Pay %", 12.0, 'R'),
+            ("Pay (%)", 12.0, 'R'),
         ],
     );
     let mut m: HashMap<i64, (f64, f64)> = HashMap::new();
@@ -478,7 +531,12 @@ pub fn satis_urun(v: &Veri, bas: &str, bit: &str) -> Rapor {
     }
     let top: f64 = m.values().map(|x| x.1).sum();
     let mut l: Vec<_> = m.into_iter().collect();
-    l.sort_by(|a, b| b.1.1.total_cmp(&a.1.1));
+    l.sort_by(|a, b| {
+        b.1.1
+            .total_cmp(&a.1.1)
+            .then_with(|| v.urun_ad(a.0).cmp(&v.urun_ad(b.0)))
+            .then(a.0.cmp(&b.0))
+    });
     for (u, (q, t)) in l {
         let b = v.urun(u).map(|u| kb(&u.birim)).unwrap_or_default();
         r.ekle(
@@ -511,7 +569,7 @@ pub fn satis_cari(v: &Veri, bas: &str, bit: &str) -> Rapor {
             ("Cari", 50.0, 'L'),
             ("Fatura sayısı", 16.0, 'R'),
             ("Tutar", 24.0, 'R'),
-            ("Pay %", 12.0, 'R'),
+            ("Pay (%)", 12.0, 'R'),
         ],
     );
     let mut m: HashMap<Option<i64>, (u32, f64)> = HashMap::new();
@@ -530,7 +588,12 @@ pub fn satis_cari(v: &Veri, bas: &str, bit: &str) -> Rapor {
     }
     let top: f64 = m.values().map(|x| x.1).sum();
     let mut l: Vec<_> = m.into_iter().collect();
-    l.sort_by(|a, b| b.1.1.total_cmp(&a.1.1));
+    l.sort_by(|a, b| {
+        b.1.1
+            .total_cmp(&a.1.1)
+            .then_with(|| v.cari_ad(a.0).cmp(&v.cari_ad(b.0)))
+            .then(a.0.cmp(&b.0))
+    });
     for (c, (n, t)) in l {
         r.ekle(
             vec![
@@ -560,34 +623,38 @@ pub fn yaslandirma(v: &Veri, alacak: bool) -> Rapor {
         },
         tarih(&bugun()),
         &[
-            ("Cari", 36.0, 'L'),
-            ("Vadesi gelmemiş", 18.0, 'R'),
-            ("0-30 gün", 16.0, 'R'),
-            ("31-60 gün", 16.0, 'R'),
-            ("61-90 gün", 16.0, 'R'),
-            ("90+ gün", 16.0, 'R'),
-            ("Toplam", 18.0, 'R'),
+            ("Cari", 34.0, 'L'),
+            ("Vadesi belirsiz", 16.0, 'R'),
+            ("Vadesi gelmemiş", 16.0, 'R'),
+            ("0-30 gün", 15.0, 'R'),
+            ("31-60 gün", 15.0, 'R'),
+            ("61-90 gün", 15.0, 'R'),
+            ("90+ gün", 15.0, 'R'),
+            ("Toplam", 17.0, 'R'),
         ],
     );
-    let mut top = [0.0; 6];
+    let mut top = [0.0; 7];
     for c in &v.cariler {
-        let mut k = [0.0; 6];
+        let mut k = [0.0; 7];
         for a in acik_kalemler(v, c.id).iter().filter(|a| a.alacak == alacak) {
-            let g = gecikme(&a.vade);
-            let i = match g {
-                g if g <= 0 => 0,
-                1..=30 => 1,
-                31..=60 => 2,
-                61..=90 => 3,
-                _ => 4,
+            let i = if !vadeli(&a.vade) {
+                0
+            } else {
+                match gecikme(&a.vade) {
+                    g if g <= 0 => 1,
+                    1..=30 => 2,
+                    31..=60 => 3,
+                    61..=90 => 4,
+                    _ => 5,
+                }
             };
             k[i] += a.kalan;
-            k[5] += a.kalan;
+            k[6] += a.kalan;
         }
-        if k[5] < 0.005 {
+        if k[6] < 0.005 {
             continue;
         }
-        for i in 0..6 {
+        for i in 0..7 {
             top[i] += k[i];
         }
         let mut s = vec![c.unvan.clone()];
@@ -595,7 +662,7 @@ pub fn yaslandirma(v: &Veri, alacak: bool) -> Rapor {
             k.iter()
                 .map(|x| if *x > 0.005 { para(*x) } else { String::new() }),
         );
-        r.ekle(s, if k[3] + k[4] > 0.005 { 1 } else { 0 });
+        r.ekle(s, if k[4] + k[5] > 0.005 { 1 } else { 0 });
     }
     let mut s = vec!["Toplam".to_string()];
     s.extend(top.iter().map(|x| para(*x)));
