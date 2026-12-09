@@ -4,6 +4,8 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+## [1.1.0] - 2026-12-09
+
 ### Eklendi
 - Cari ekstrede (ekranda ve PDF'te) her alış ve satış faturasının altında kalemleri küçük yazıyla listelenir; "Fatura kalemlerini göster" seçeneğiyle kapatılabilir.
 - Fatura vadesi artık üç seçenekli: "Yok" (fatura tarihinde), "Belirsiz" (vade tarihi yok) ve "… gün". Gün seçilince hesaplanan vade tarihi gösterilir.
@@ -64,5 +66,6 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.0.0...HEAD
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/dinler03/masat/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/dinler03/masat/releases/tag/v1.0.0
