@@ -76,12 +76,20 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     kartlar(
         ui,
         &[
-            ("Ürün sayısı", v.urunler.len().to_string(), INK),
-            ("Stok değeri (maliyet)", format!("{} TL", para(deger)), INK),
+            ("Ürün sayısı", v.urunler.len().to_string(), palet().ink),
+            (
+                "Stok değeri (maliyet)",
+                format!("{} TL", para(deger)),
+                palet().ink,
+            ),
             (
                 "Stoğu azalan",
                 azalan.to_string(),
-                if azalan > 0 { KIRMIZI } else { INK },
+                if azalan > 0 {
+                    palet().kirmizi
+                } else {
+                    palet().ink
+                },
             ),
         ],
     );
@@ -95,12 +103,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     kategoriler.sort();
     kategoriler.dedup();
     ui.horizontal(|ui| {
-        arama(
-            ui,
-            &mut app.stok.ara,
-            240.0,
-            "Ürün, kod veya barkod ara (Ctrl+F)",
-        );
+        arama(ui, &mut app.stok.ara, 240.0, "Ürün veya kod ara (Ctrl+F)");
         egui::ComboBox::from_id_salt("s_kat")
             .selected_text(if app.stok.kategori.is_empty() {
                 "Tüm kategoriler"
@@ -181,7 +184,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 if sat.is_empty() {
                     ui.label(
                         RichText::new("Kayıtlı ürün yok. “Yeni ürün” düğmesiyle stok kartı açın.")
-                            .color(SOLUK),
+                            .color(palet().soluk),
                     );
                 }
             });
@@ -199,11 +202,13 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
 fn detay(app: &mut App, ui: &mut Ui) {
     let Some(u) = app.stok.secili.and_then(|id| app.v.urun(id)).cloned() else {
         ui.add_space(30.0);
-        ui.label(RichText::new("Hareketlerini görmek için soldan bir ürün seçin.").color(SOLUK));
+        ui.label(
+            RichText::new("Hareketlerini görmek için soldan bir ürün seçin.").color(palet().soluk),
+        );
         return;
     };
     let oz = &app.oz;
-    ui.label(RichText::new(&u.ad).size(20.0).strong());
+    ui.label(RichText::new(&u.ad).size(20.0).family(kalin()));
     ui.label(
         RichText::new(format!(
             "{}   {}   {}   KDV %{}",
@@ -216,7 +221,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
             },
             tr(u.kdv, 3)
         ))
-        .color(SOLUK),
+        .color(palet().soluk),
     );
     let m = oz.miktar(u.id);
     kartlar(
@@ -226,20 +231,20 @@ fn detay(app: &mut App, ui: &mut Ui) {
                 "Mevcut stok",
                 format!("{} {}", miktar(m), u.birim),
                 if u.min_stok > 0.0 && m <= u.min_stok {
-                    KIRMIZI
+                    palet().kirmizi
                 } else {
-                    INK
+                    palet().ink
                 },
             ),
             (
                 "Ortalama maliyet",
                 format!("{} TL", para(oz.ort(u.id))),
-                INK,
+                palet().ink,
             ),
             (
                 "Alış / satış",
                 format!("{} / {}", para(u.alis), para(u.satis)),
-                INK,
+                palet().ink,
             ),
         ],
     );
@@ -264,7 +269,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
     });
     tarih_araligi(ui, &mut app.stok.bas, &mut app.stok.bit);
     let Some((bas, bit)) = aralik(&app.stok.bas, &app.stok.bit) else {
-        ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
+        ui.colored_label(palet().kirmizi, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
     let r = crate::rapor::stok_ekstre(&app.v, Some(u.id), &bas, &bit).sutun_cikar(&[
@@ -476,7 +481,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                         miktar(app.oz.miktar(u.id)),
                         u.birim
                     ))
-                    .color(SOLUK),
+                    .color(palet().soluk),
                 );
                 form_izgara(ui, "df", |ui| {
                     satir(ui, "İşlem", |ui| {
@@ -503,7 +508,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                 });
                 if !eskiler.is_empty() {
                     ui.add_space(8.0);
-                    ui.label(RichText::new("Önceki düzeltmeler").color(SOLUK));
+                    ui.label(RichText::new("Önceki düzeltmeler").color(palet().soluk));
                     for d in &eskiler {
                         ui.horizontal(|ui| {
                         ui.label(format!("{}  {} {}  {}", tarih(&d.tarih), miktar(d.miktar), kb(&u.birim), d.aciklama));

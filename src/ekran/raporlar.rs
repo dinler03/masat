@@ -48,18 +48,18 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 if *g != grup {
                     grup = g;
                     ui.add_space(6.0);
-                    ui.label(RichText::new(*g).color(SOLUK).size(13.0));
+                    ui.label(RichText::new(*g).color(palet().soluk).size(13.0));
                 }
                 let on = app.rap.tur == i;
-                let b =
-                    egui::Button::new(RichText::new(*ad).color(if on { BORDO_KOYU } else { INK }))
-                        .fill(if on {
-                            BORDO_ACIK
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        })
-                        .stroke(egui::Stroke::NONE);
-                if ui.add_sized([196.0, 30.0], b).clicked() {
+                let p = palet();
+                if menu_dugmesi(
+                    ui,
+                    ad,
+                    on,
+                    (p.ink, p.baslik),
+                    (p.zemin_2, p.secim),
+                    egui::vec2(196.0, 30.0),
+                ) {
                     app.rap.tur = i;
                 }
             }
@@ -85,7 +85,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 }
             });
             let Some((bas, bit)) = aralik(&app.rap.bas, &app.rap.bit) else {
-                ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
+                ui.colored_label(palet().kirmizi, "Tarih GG.AA.YYYY biçiminde olmalı.");
                 return;
             };
             let anahtar: Anahtar = (
@@ -122,23 +122,31 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 kartlar(
                     ui,
                     &[
-                        ("Net satış", format!("{} TL", para(o.ciro)), INK),
+                        ("Net satış", format!("{} TL", para(o.ciro)), palet().ink),
                         (
                             "Brüt kâr",
                             format!("{} TL", para(o.brut())),
-                            if o.brut() < 0.0 { KIRMIZI } else { YESIL },
+                            if o.brut() < 0.0 {
+                                palet().kirmizi
+                            } else {
+                                palet().yesil
+                            },
                         ),
-                        ("Giderler", format!("{} TL", para(o.gider)), INK),
+                        ("Giderler", format!("{} TL", para(o.gider)), palet().ink),
                         (
                             "Net kâr / zarar",
                             format!("{} TL", para(o.net())),
-                            if o.net() < 0.0 { KIRMIZI } else { YESIL },
+                            if o.net() < 0.0 {
+                                palet().kirmizi
+                            } else {
+                                palet().yesil
+                            },
                         ),
                     ],
                 );
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new(&r.alt).color(SOLUK));
+                ui.label(RichText::new(&r.alt).color(palet().soluk));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("Excel (CSV)").clicked() {
                         r_out = Some((r.clone(), false));

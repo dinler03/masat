@@ -58,6 +58,8 @@ pub struct App {
     pub ekran: Ekran,
     mesaj: Option<(String, bool, f64)>,
     onay: Option<(String, Onay)>,
+    /// (kullanıcının Ctrl ve +/- ile seçtiği yakınlaştırma, programın en son uyguladığı)
+    zum: (f32, f32),
     pub fat: fatura::Durum,
     pub cari: cari::Durum,
     pub stok: stok::Durum,
@@ -107,6 +109,13 @@ impl App {
                 eprintln!("demo: {e}");
             }
         }
+        #[cfg(debug_assertions)]
+        if cekim.is_some() {
+            let _ = db.ayar(&db::Ayar {
+                koyu_tema: std::env::var("MASAT_KOYU").is_ok(),
+                ..Default::default()
+            });
+        }
         let v = db.yukle().unwrap_or_default();
         let mut app = App {
             oz: Ozet::hesapla(&v),
@@ -117,6 +126,7 @@ impl App {
             ekran: Ekran::Panel,
             mesaj: None,
             onay: None,
+            zum: (1.0, 1.0),
             fat: Default::default(),
             cari: Default::default(),
             stok: Default::default(),
@@ -221,16 +231,30 @@ impl App {
             Onay::GeriYukle(p) => ayarlar::geri_yukle(self, &p),
         }
     }
+    pub fn tema_sec(&mut self, koyu_tema: bool) {
+        let a = db::Ayar {
+            koyu_tema,
+            ..self.v.ayar.clone()
+        };
+        let r = self.db.ayar(&a);
+        self.sonuc(r, "");
+    }
     fn menu(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.label(RichText::new("Masat").size(24.0).strong().color(BORDO));
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new("Masat")
+                .size(26.0)
+                .family(kalin())
+                .color(Color32::WHITE),
+        );
         ui.label(
             RichText::new(if self.v.firma.unvan.is_empty() {
                 "Ön muhasebe"
             } else {
                 &self.v.firma.unvan
             })
-            .color(SOLUK)
+            .color(palet().menu_yazi)
             .small(),
         );
         ui.add_space(10.0);
@@ -256,7 +280,7 @@ impl App {
         ];
         for (g, liste) in gruplar {
             ui.add_space(8.0);
-            ui.label(RichText::new(g).color(SOLUK).size(13.0));
+            ui.label(RichText::new(g).color(palet().menu_yazi).size(13.0));
             for (e, ad) in liste {
                 menu_ogesi(ui, &mut self.ekran, *e, ad);
             }
@@ -264,12 +288,33 @@ impl App {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             ui.add_space(6.0);
             menu_ogesi(ui, &mut self.ekran, Ekran::Ayar, "Ayarlar");
-            ui.label(RichText::new("Klavye kısayolları").small().color(SOLUK))
-                .on_hover_text(KISAYOLLAR);
+            let koyu = self.v.ayar.koyu_tema;
+            let p = palet();
+            if menu_dugmesi(
+                ui,
+                if koyu {
+                    "Aydınlık temaya geç"
+                } else {
+                    "Karanlık temaya geç"
+                },
+                false,
+                (p.menu_yazi, p.menu_yazi),
+                (p.menu_uzeri, p.menu_uzeri),
+                egui::vec2(ui.available_width(), 32.0),
+            ) {
+                self.tema_sec(!koyu);
+            }
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new("Klavye kısayolları")
+                    .small()
+                    .color(palet().menu_yazi),
+            )
+            .on_hover_text(KISAYOLLAR);
             ui.label(
                 RichText::new("F2 satış · F3 alış · F4 tahsilat · F5 ödeme")
                     .small()
-                    .color(SOLUK),
+                    .color(palet().menu_yazi),
             )
             .on_hover_text(KISAYOLLAR);
         });
@@ -282,6 +327,26 @@ impl App {
             || self.kasa.acik()
             || self.gider.acik()
             || self.evrak.acik()
+    }
+    /// Ekranlar EN_AZ_GENISLIK'e göre yerleştirilir; pencere daha darsa arayüz sığacak kadar küçültülür.
+    /// Ölçek değiştiyse true döner (yeni ölçek sonraki karede geçerli olur).
+    fn sigdir(&mut self, ctx: &egui::Context) -> bool {
+        #[cfg(debug_assertions)]
+        if self.cekim.is_some() && std::env::var("MASAT_KUCUK").is_err() {
+            return false; // çekim kipi ölçeği kendisi ayarlar
+        }
+        let simdiki = ctx.zoom_factor();
+        if (simdiki - self.zum.1).abs() > 0.001 {
+            self.zum.0 = simdiki;
+        }
+        let pencere = ctx.content_rect().width() * simdiki;
+        let hedef = sigan_zum(self.zum.0, pencere);
+        self.zum.1 = hedef;
+        let degisti = (hedef - simdiki).abs() > 0.001;
+        if degisti {
+            ctx.set_zoom_factor(hedef);
+        }
+        degisti
     }
     fn kisayollar(&mut self, ctx: &egui::Context) {
         if self.modal_var() {
@@ -348,21 +413,28 @@ impl App {
     }
 }
 
+const EN_AZ_GENISLIK: f32 = 1200.0;
+/// Kullanıcı bilerek büyüttüyse (> 1) seçimine dokunulmaz.
+fn sigan_zum(kullanici: f32, pencere: f32) -> f32 {
+    if kullanici > 1.0 {
+        kullanici
+    } else {
+        kullanici.min((pencere / EN_AZ_GENISLIK).max(0.6))
+    }
+}
+
 const KISAYOLLAR: &str = "F2  Satış faturası\nF3  Alış faturası\nF4  Tahsilat\nF5  Ödeme\nCtrl+1 ... Ctrl+9  Menüdeki ekranlar\nYukarı / aşağı ok  Listede gezin\nPage Up / Page Down  10 satır atla\nHome / End  Listenin başı / sonu\nEnter (veya çift tık)  Seçili kaydı aç\nDelete  Seçili kaydı sil (onay sorar)\nCtrl+F  Arama kutusuna git\nTab / Shift+Tab  Sonraki / önceki alan\nCtrl+S  Formu kaydet\nEsc  Pencereyi kapat";
 
 fn menu_ogesi(ui: &mut egui::Ui, sec: &mut Ekran, e: Ekran, ad: &str) {
-    let on = *sec == e;
-    let b =
-        egui::Button::new(
-            RichText::new(ad)
-                .size(15.5)
-                .color(if on { BORDO_KOYU } else { INK }),
-        )
-        .fill(if on { BORDO_ACIK } else { Color32::TRANSPARENT })
-        .stroke(egui::Stroke::NONE)
-        .corner_radius(6);
-    let r = ui.add_sized([ui.available_width(), 34.0], b);
-    if r.clicked() {
+    let p = palet();
+    if menu_dugmesi(
+        ui,
+        ad,
+        *sec == e,
+        (p.menu_yazi, p.menu_secili_yazi),
+        (p.menu_uzeri, p.menu_secili),
+        egui::vec2(ui.available_width(), 32.0),
+    ) {
         *sec = e;
     }
 }
@@ -370,8 +442,14 @@ fn menu_ogesi(ui: &mut egui::Ui, sec: &mut Ekran, e: Ekran, ad: &str) {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        tema_uygula(&ctx, self.v.ayar.koyu_tema);
         #[cfg(debug_assertions)]
         demo::adim(self, &ctx);
+        // Açılışta yanlış ölçekle çizilen ilk kare tablo sütunlarını geniş bırakıyordu; o kare çizilmez.
+        if self.sigdir(&ctx) && ctx.cumulative_frame_nr() < 5 {
+            ctx.request_repaint();
+            return;
+        }
         self.kisayollar(&ctx);
         modal_ayarla(&ctx, self.modal_var());
         egui::Panel::left("menu")
@@ -379,15 +457,14 @@ impl eframe::App for App {
             .exact_size(196.0)
             .frame(
                 egui::Frame::new()
-                    .fill(ZEMIN_2)
-                    .stroke(egui::Stroke::new(1.0, CIZGI))
+                    .fill(palet().menu)
                     .inner_margin(egui::Margin::symmetric(12, 14)),
             )
             .show(ui, |ui| self.menu(ui));
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(Color32::WHITE)
+                    .fill(palet().zemin)
                     .inner_margin(egui::Margin::symmetric(24, 18)),
             )
             .show(ui, |ui| match self.ekran {
@@ -409,22 +486,24 @@ impl eframe::App for App {
         // Silme onayı
         if let Some((soru, o)) = self.onay.clone() {
             let mut kapat = false;
-            egui::Modal::new(egui::Id::unique("onay")).show(&ctx, |ui| {
-                ui.set_width(380.0);
-                ui.label(RichText::new("Emin misiniz?").size(18.0).strong());
-                ui.add_space(4.0);
-                ui.label(&soru);
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    if ui.add(birincil("Evet, devam et")).clicked() {
-                        self.onay_uygula(o.clone());
-                        kapat = true;
-                    }
-                    if ui.button("Vazgeç").clicked() {
-                        kapat = true;
-                    }
+            egui::Modal::new(egui::Id::unique("onay"))
+                .frame(pencere_cercevesi(&ctx))
+                .show(&ctx, |ui| {
+                    ui.set_width(380.0);
+                    ui.label(RichText::new("Emin misiniz?").size(18.0).family(kalin()));
+                    ui.add_space(4.0);
+                    ui.label(&soru);
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.add(birincil("Evet, devam et")).clicked() {
+                            self.onay_uygula(o.clone());
+                            kapat = true;
+                        }
+                        if ui.button("Vazgeç").clicked() {
+                            kapat = true;
+                        }
+                    });
                 });
-            });
             if kapat {
                 self.onay = None;
             }
@@ -444,11 +523,14 @@ impl eframe::App for App {
                     .show(&ctx, |ui| {
                         egui::Frame::new()
                             .fill(if hata {
-                                Color32::from_rgb(252, 235, 235)
+                                palet().kirmizi_zemin
                             } else {
-                                Color32::from_rgb(234, 243, 222)
+                                palet().yesil_zemin
                             })
-                            .stroke(egui::Stroke::new(1.0, if hata { KIRMIZI } else { YESIL }))
+                            .stroke(egui::Stroke::new(
+                                1.0,
+                                if hata { palet().kirmizi } else { palet().yesil },
+                            ))
                             .corner_radius(8)
                             .inner_margin(12)
                             .show(ui, |ui| {
@@ -456,9 +538,9 @@ impl eframe::App for App {
                                 if ui
                                     .add(
                                         egui::Label::new(RichText::new(m).color(if hata {
-                                            KIRMIZI
+                                            palet().kirmizi
                                         } else {
-                                            YESIL_KOYU
+                                            palet().yesil
                                         }))
                                         .sense(egui::Sense::click()),
                                     )
@@ -474,12 +556,19 @@ impl eframe::App for App {
     }
 }
 
+const IKON: &[u8] = include_bytes!("../assets/ikon/masat.png");
+fn ikon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(IKON).unwrap_or_default()
+}
+
 fn main() -> eframe::Result {
     let o = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([1000.0, 640.0])
-            .with_title("Masat - Ön muhasebe"),
+            .with_title("Masat - Ön muhasebe")
+            .with_app_id("masat") // Linux: masat.desktop kaydıyla eşleşir (menü ve görev çubuğu ikonu)
+            .with_icon(ikon()),
         ..Default::default()
     };
     eframe::run_native("Masat", o, Box::new(|cc| Ok(Box::new(App::new(cc)))))

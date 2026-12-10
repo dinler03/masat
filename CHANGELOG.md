@@ -4,6 +4,25 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+## [1.2.0] - 2026-12-10
+
+### Eklendi
+- Program ikonu: pencerede ve Windows'ta `masat.exe` dosyasında görünür. Linux'ta Ayarlar → Uygulama menüsü'nden menüye eklenebilir.
+- Aydınlık ve karanlık tema. Sol menünün altındaki düğmeyle veya Ayarlar → Genel ayarlar'dan değiştirilir; seçim hatırlanır.
+- Pencere daraltıldığında arayüz sığacak kadar küçülür; alanlar pencerenin dışına taşmaz.
+
+### Değişti
+- Yeni görünüm: kobalt mavisi sol menü, turkuaz özet şeridi, kırmızı ana düğmeler ve daha okunaklı yazı tipi (Open Sans).
+- Cari ve kasa/banka ekstre PDF'i yeniden tasarlandı: üstte firma ve cari bilgileri ile bakiye kutusu (varsa vadesi geçen tutar), kalemler hizalı sütunlarda ve KDV satırıyla, altta dönem toplamı ve ödeme için IBAN. Çok sayfalı ekstrelerde her sayfa devreden bakiyeyle başlar.
+- Bütün PDF'lerde sayfa numarası toplamla birlikte yazılır ("Sayfa 1 / 3").
+- PDF belgelerindeki başlık rengi bordo yerine kobalt mavisi.
+- Ana panelde son faturalar listesi boş alanı kullanır; tabloların arası açıldı.
+
+### Düzeltildi
+- Pencere küçültüldüğünde tabloların son sütunu daralmıyor, ana paneldeki tablolar üst üste biniyordu.
+- Tarih aralığı seçilen cari ekstrede devreden bakiye özette gösterilmiyor, dönemde hareket yoksa hiç görünmüyordu.
+- PDF'lerde kalın yazılan tutarlar sağ kenarda tam hizalanmıyordu.
+
 ## [1.1.0] - 2026-12-09
 
 ### Eklendi
@@ -66,6 +85,7 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.1.0...HEAD
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/dinler03/masat/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/dinler03/masat/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/dinler03/masat/releases/tag/v1.0.0

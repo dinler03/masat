@@ -372,7 +372,7 @@ pub struct Cekim {
     sira: usize,
     bitti: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
-const SIRA: [(Ekran, &str); 13] = [
+const SIRA: [(Ekran, &str); 14] = [
     (Ekran::Panel, "1_panel"),
     (Ekran::Fatura, "2_fatura"),
     (Ekran::Fatura, "3_fatura_giris"),
@@ -386,6 +386,7 @@ const SIRA: [(Ekran, &str); 13] = [
     (Ekran::Evrak, "8d_evrak_enter"),
     (Ekran::Cari, "9_cari_form"),
     (Ekran::Kasa, "10_tahsilat"),
+    (Ekran::Ayar, "11_tema_degisti"),
 ];
 /// Titreme testi (MASAT_TITREME): aynı ekranın art arda karelerdeki görüntüsü. Ad sonundaki sayı, çekilecek karedir.
 const TITREME: [(Ekran, &str); 11] = [
@@ -523,11 +524,18 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
     c.kare += 1;
     let kare = c.kare;
     let (yol, bitti) = (c.dir.join(format!("{ad}.png")), c.bitti.clone());
-    if (ctx.pixels_per_point() - 1.0).abs() > 0.01 {
+    let kucuk = std::env::var("MASAT_KUCUK").is_ok();
+    if !kucuk && (ctx.pixels_per_point() - 1.0).abs() > 0.01 {
         ctx.set_pixels_per_point(1.0);
     }
     if c.sira == 0 && kare == 1 {
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(1200.0, 750.0)));
+        // MASAT_KUCUK: izin verilen en küçük pencere (ekranın kendi ölçeğinde).
+        let boyut = if kucuk {
+            egui::vec2(1000.0, 640.0)
+        } else {
+            egui::vec2(1200.0, 750.0)
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(boyut));
     }
     if kare == 1 {
         app.ekran = ekran;
@@ -553,6 +561,11 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
             let c = app.cari.secili;
             crate::ekran::finans::fin_ac(app, "Tahsilat", c);
         }
+        if ad == "11_tema_degisti" {
+            // Program açıkken tema değiştirme (düğmenin yaptığı işlem).
+            app.kasa = Default::default();
+            app.tema_sec(!app.v.ayar.koyu_tema);
+        }
         if ad == "t_uzun_fatura_45" {
             if let Some(id) = app
                 .v
@@ -567,7 +580,10 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
         }
         if ad == "t_vadesiz_panel_45" {
             app.fat.ed = None;
-            let _ = app.db.ayar(&crate::db::Ayar { vade_takibi: false });
+            let _ = app.db.ayar(&crate::db::Ayar {
+                vade_takibi: false,
+                ..app.v.ayar.clone()
+            });
             app.yenile();
         }
         if ad == "t_vadesiz_fatura_45" {

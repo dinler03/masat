@@ -1,6 +1,6 @@
 [package]
 name = "masat"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 rust-version = "1.85"
 authors = ["dinler03"]
@@ -14,6 +14,9 @@ categories = ["finance", "gui"]
 eframe = "0.37.0"
 egui_extras = "0.37"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }
 
 [profile.release]
 opt-level = "s"

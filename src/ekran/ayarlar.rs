@@ -44,12 +44,13 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     baslik(ui, "Ayarlar", |_| {});
     let mut islem = 0;
     let mut vade_takibi = app.v.ayar.vade_takibi;
+    let mut koyu_tema = app.v.ayar.koyu_tema;
     let mut geri: Option<PathBuf> = None;
     egui::ScrollArea::vertical().show(ui, |ui| {
         ui.columns(2, |c| {
             let ui = &mut c[0];
             alt_baslik(ui, "Firma bilgileri");
-            ui.label(RichText::new("Fatura, makbuz ve raporların üst bilgisinde görünür.").color(SOLUK));
+            ui.label(RichText::new("Fatura, makbuz ve raporların üst bilgisinde görünür.").color(palet().soluk));
             ui.add_space(4.0);
             let f = &mut app.ayar.f;
             form_izgara(ui, "firma", |ui| {
@@ -66,7 +67,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                         let l = f.logo.trim();
                         if !l.is_empty() {
                             let ok = std::fs::read(l).is_ok_and(|b| b.starts_with(&[0xFF, 0xD8]));
-                            ui.label(RichText::new(if ok { "Logo bulundu." } else { "Dosya bulunamadı veya JPEG değil." }).small().color(if ok { YESIL } else { KIRMIZI }));
+                            ui.label(RichText::new(if ok { "Logo bulundu." } else { "Dosya bulunamadı veya JPEG değil." }).small().color(if ok { palet().yesil } else { palet().kirmizi }));
                         }
                     });
                 });
@@ -76,6 +77,14 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
 
             let ui = &mut c[1];
             alt_baslik(ui, "Genel ayarlar");
+            ui.horizontal(|ui| {
+                ui.label("Tema");
+                let a = ui.radio_value(&mut koyu_tema, false, "Aydınlık").changed();
+                let k = ui.radio_value(&mut koyu_tema, true, "Karanlık").changed();
+                if a || k {
+                    islem = 5;
+                }
+            });
             if ui.checkbox(&mut vade_takibi, "Vade takibini kullan").changed() {
                 islem = 4;
             }
@@ -84,18 +93,18 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                     "Kapatıldığında faturada vade seçimi, vadesi geçen uyarıları, ana paneldeki vade listeleri ve yaşlandırma raporları gizlenir; yeni faturalar vadesi belirsiz olarak kaydedilir. Kayıtlı vadeler silinmez; ayar yeniden açıldığında geri gelir.",
                 )
                 .small()
-                .color(SOLUK),
+                .color(palet().soluk),
             );
             ui.add_space(14.0);
             alt_baslik(ui, "Yedekleme");
-            ui.label(RichText::new("Yedekler veri klasöründeki Yedekler dizinine kaydedilir. Düzenli olarak bir USB belleğe de kopyalayın.").color(SOLUK));
+            ui.label(RichText::new("Yedekler veri klasöründeki Yedekler dizinine kaydedilir. Düzenli olarak bir USB belleğe de kopyalayın.").color(palet().soluk));
             ui.horizontal(|ui| {
                 if ui.add(birincil("Şimdi yedek al")).clicked() { islem = 2; }
                 if ui.button("Veri klasörünü aç").clicked() { islem = 3; }
             });
             ui.add_space(6.0);
             let liste = yedekler();
-            if liste.is_empty() { ui.label(RichText::new("Henüz yedek yok.").color(SOLUK)); }
+            if liste.is_empty() { ui.label(RichText::new("Henüz yedek yok.").color(palet().soluk)); }
             for p in liste.iter().take(15) {
                 ui.horizontal(|ui| {
                     let ad = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
@@ -105,13 +114,20 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 });
             }
             ui.add_space(14.0);
+            #[cfg(target_os = "linux")]
+            {
+                alt_baslik(ui, "Uygulama menüsü");
+                ui.label(RichText::new("Masat'ı ikonuyla birlikte uygulama menüsüne ekler. Program dosyasını başka bir klasöre taşırsanız yeniden ekleyin.").color(palet().soluk));
+                ui.horizontal(|ui| { if ui.button("Uygulama menüsüne ekle").clicked() { islem = 6; } });
+                ui.add_space(14.0);
+            }
             alt_baslik(ui, "Veri konumu");
-            ui.label(RichText::new(app.yol.display().to_string()).color(SOLUK).small());
+            ui.label(RichText::new(app.yol.display().to_string()).color(palet().soluk).small());
             ui.add_space(14.0);
             alt_baslik(ui, "Hakkında");
-            ui.label(RichText::new(format!("Masat ön muhasebe, sürüm {}", env!("CARGO_PKG_VERSION"))).strong());
-            ui.label(RichText::new("Çevrimdışı çalışır; verileriniz yalnızca bu bilgisayarda tutulur. Üretilen PDF faturalar bilgi amaçlıdır, e-Fatura / e-Arşiv yerine geçmez.").color(SOLUK));
-            ui.label(RichText::new("Telif hakkı © 2026 dinler03. Bu program özgür yazılımdır; GNU Genel Kamu Lisansı (GPL) sürüm 3 veya sonraki bir sürümü koşullarıyla dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.").small().color(SOLUK));
+            ui.label(RichText::new(format!("Masat ön muhasebe, sürüm {}", env!("CARGO_PKG_VERSION"))).family(kalin()));
+            ui.label(RichText::new("Çevrimdışı çalışır; verileriniz yalnızca bu bilgisayarda tutulur. Üretilen PDF faturalar bilgi amaçlıdır, e-Fatura / e-Arşiv yerine geçmez.").color(palet().soluk));
+            ui.label(RichText::new("Telif hakkı © 2026 dinler03. Bu program özgür yazılımdır; GNU Genel Kamu Lisansı (GPL) sürüm 3 veya sonraki bir sürümü koşullarıyla dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.").small().color(palet().soluk));
         });
     });
     match islem {
@@ -128,7 +144,10 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         }
         3 => ac(&veri_dir()),
         4 => {
-            let r = app.db.ayar(&crate::db::Ayar { vade_takibi });
+            let r = app.db.ayar(&crate::db::Ayar {
+                vade_takibi,
+                ..app.v.ayar.clone()
+            });
             app.sonuc(
                 r,
                 if vade_takibi {
@@ -138,6 +157,12 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 },
             );
         }
+        5 => app.tema_sec(koyu_tema),
+        #[cfg(target_os = "linux")]
+        6 => match menuye_ekle(crate::IKON) {
+            Ok(_) => app.bilgi("Masat uygulama menüsüne eklendi."),
+            Err(e) => app.hata(&format!("Uygulama menüsüne eklenemedi: {e}")),
+        },
         _ => {}
     }
     if let Some(p) = geri {

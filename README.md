@@ -1,3 +1,5 @@
+<img src="assets/ikon/masat.svg" alt="Masat ikonu" width="96">
+
 # Masat
 
 **Mezbaha ve genel ticaret için çevrimdışı ön muhasebe programı.** Adını kasabın bıçak bileme çeliği *masat*tan alır. Fatura, cari hesap, stok, kasa-banka, çek-senet ve raporlar tek bir programda toplanır. Linux ve Windows'ta çalışır, kurulum ve internet gerektirmez; verileriniz yalnızca kendi bilgisayarınızda tutulur.
@@ -27,13 +29,13 @@
 |---|---|
 | **Ana panel** | Bugünkü satış, kasa, banka, toplam alacak ve borç; vadesi geçmiş ve 7 gün içinde vadesi gelecek tahsilat, ödeme ve çekler; azalan stoklar; son faturalar |
 | **Faturalar** | Satış, alış ve iade faturaları. Çok satırlı, satır iskontolu, KDV'li (%0, %1, %10, %20). Peşin (kasa, banka veya POS) ya da açık hesap; vade "Yok", "Belirsiz" veya "… gün" olarak seçilir. Stok yetersizliği ve risk limiti uyarısı. Firma bilgisi ve logolu PDF |
-| **Cariler** | Müşteri ve tedarikçi kartı (VKN/TCKN, vergi dairesi, adres, vade günü, risk limiti). Bakiye, vadesi geçen tutar, cari ekstre (faturaların altında kalemleriyle; PDF'te de), tahsilat ve ödeme |
+| **Cariler** | Müşteri ve tedarikçi kartı (VKN/TCKN, vergi dairesi, adres, vade günü, risk limiti). Bakiye, vadesi geçen tutar, cari ekstre (faturaların altında kalemleriyle), müşteriye gönderilebilecek ekstre PDF'i, tahsilat ve ödeme |
 | **Stok** | Stok kartı (kod, barkod, kategori, birim, KDV, alış/satış fiyatı, minimum stok). Mevcut stok, hareketli ortalama maliyet, stok değeri, hareket dökümü. Sayım farkı, fire ve açılış stoğu |
 | **Kasa ve banka** | Kasa, banka ve POS hesapları. Tahsilat, ödeme, hesaplar arası virman, makbuz PDF'i, hesap ekstresi |
 | **Çek ve senet** | Alınan ve verilen evrak portföyü, vade takibi. Tahsil, tedarikçiye ciro, karşılıksız, iade, verilen evrakın ödenmesi; bakiyeler otomatik güncellenir |
 | **Giderler** | Kategorili giderler, KDV dahil tutar, ödendiği hesap |
 | **Raporlar** | Kâr/zarar, KDV, ürün ve cari bazında satış, alacak ve borç yaşlandırma, stok durumu, stok hareketleri, çek-senet listesi, giderler. Hepsi PDF ve Excel (CSV) |
-| **Ayarlar** | Firma bilgileri ve logo, vade takibini açma/kapatma, yedek alma ve geri yükleme |
+| **Ayarlar** | Firma bilgileri ve logo, aydınlık veya karanlık tema, vade takibini açma/kapatma, yedek alma ve geri yükleme |
 
 Sık yapılan işler klavyeyle de yapılabilir: listelerde ok tuşlarıyla gezinme, Enter ile açma, kısayol tuşlarıyla fatura, tahsilat ve ödeme.
 
@@ -49,6 +51,10 @@ Görüntüler örnek veriyle hazırlanmıştır.
 
 ![Raporlar](docs/ekran/raporlar.png)
 
+Karanlık tema (sol menüden veya Ayarlar'dan açılır):
+
+![Karanlık tema](docs/ekran/karanlik-tema.png)
+
 ## Programı indirme ve çalıştırma
 
 Hazır programları **[Releases](https://github.com/dinler03/masat/releases)** sayfasından indirin:
@@ -59,6 +65,7 @@ Hazır programları **[Releases](https://github.com/dinler03/masat/releases)** s
   chmod +x masat-linux
   ./masat-linux
   ```
+  Programı ikonuyla uygulama menüsünde görmek için **Ayarlar → Uygulama menüsüne ekle** düğmesine basın.
 
 Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; fatura, makbuz ve raporların üst bilgisinde görünür.
 
@@ -155,3 +162,5 @@ Hata bildirimi ve önerileriniz için [Issues](https://github.com/dinler03/masat
 Telif hakkı © 2026 dinler03
 
 Bu program özgür yazılımdır: Free Software Foundation tarafından yayımlanan **GNU Genel Kamu Lisansı (GPL) sürüm 3** veya (tercihinize göre) sonraki herhangi bir sürümünün koşulları altında dağıtabilir ve/veya değiştirebilirsiniz. Program faydalı olacağı umuduyla, ancak **hiçbir garanti olmaksızın** dağıtılmaktadır. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.
+
+Arayüzde kullanılan Open Sans yazı tipi Apache Lisansı 2.0 ile dağıtılır ([lisans metni](assets/yazi/LICENSE-OpenSans.txt)).

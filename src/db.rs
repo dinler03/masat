@@ -269,10 +269,15 @@ pub struct Ayar {
     /// Kapalıyken vade alanları, vadesi geçen uyarıları ve yaşlandırma raporları gizlenir;
     /// yeni faturalar vadesi belirsiz olarak kaydedilir.
     pub vade_takibi: bool,
+    /// Karanlık tema (varsayılan: aydınlık).
+    pub koyu_tema: bool,
 }
 impl Default for Ayar {
     fn default() -> Self {
-        Ayar { vade_takibi: true }
+        Ayar {
+            vade_takibi: true,
+            koyu_tema: false,
+        }
     }
 }
 
@@ -554,6 +559,7 @@ impl Db {
         .collect();
         let ayar = Ayar {
             vade_takibi: ayarlar.get("vade_takibi").is_none_or(|d| d != "0"),
+            koyu_tema: ayarlar.get("koyu_tema").is_some_and(|d| d == "1"),
         };
         Ok(Veri {
             firma,
@@ -612,13 +618,15 @@ impl Db {
     }
 
     pub fn ayar(&self, a: &Ayar) -> Sonuc<()> {
-        self.c
-            .execute(
-                "INSERT INTO ayar(anahtar, deger) VALUES('vade_takibi', ?) ON CONFLICT(anahtar) DO UPDATE SET deger = excluded.deger",
-                [if a.vade_takibi { "1" } else { "0" }],
-            )
-            .map(|_| ())
-            .map_err(h)
+        for (anahtar, acik) in [("vade_takibi", a.vade_takibi), ("koyu_tema", a.koyu_tema)] {
+            self.c
+                .execute(
+                    "INSERT INTO ayar(anahtar, deger) VALUES(?, ?) ON CONFLICT(anahtar) DO UPDATE SET deger = excluded.deger",
+                    [anahtar, if acik { "1" } else { "0" }],
+                )
+                .map_err(h)?;
+        }
+        Ok(())
     }
     pub fn firma(&self, f: &Firma) -> Sonuc<()> {
         self.c.execute("UPDATE firma SET unvan=?, vkn=?, vd=?, adres=?, tel=?, eposta=?, iban=?, logo=? WHERE id=1",

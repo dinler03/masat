@@ -104,22 +104,26 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             (
                 "Portföydeki alınan",
                 format!("{} TL ({})", para(port.0), port.1),
-                INK,
+                palet().ink,
             ),
             (
                 "7 gün içinde tahsil",
                 format!("{} TL ({})", para(hafta.0), hafta.1),
-                INK,
+                palet().ink,
             ),
             (
                 "Ödenecek verilen",
                 format!("{} TL ({})", para(oden.0), oden.1),
-                INK,
+                palet().ink,
             ),
             (
                 "Vadesi geçmiş",
                 format!("{} TL ({})", para(gecmis.0), gecmis.1),
-                if gecmis.1 > 0 { KIRMIZI } else { INK },
+                if gecmis.1 > 0 {
+                    palet().kirmizi
+                } else {
+                    palet().ink
+                },
             ),
         ],
     );
@@ -233,7 +237,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         d.secili = Some(el[i].id);
     }
     if el.is_empty() {
-        ui.label(RichText::new(if d.verilen { "Vadesi bekleyen verilen çek veya senet yok." } else { "Portföyde bekleyen çek veya senet yok. Müşteriden aldığınız evrakı “Alınan çek / senet” düğmesiyle girin." }).color(SOLUK));
+        ui.label(RichText::new(if d.verilen { "Vadesi bekleyen verilen çek veya senet yok." } else { "Portföyde bekleyen çek veya senet yok. Müşteriden aldığınız evrakı “Alınan çek / senet” düğmesiyle girin." }).color(palet().soluk));
     }
     let toplam: f64 = el.iter().map(|e| e.tutar).sum();
 
@@ -251,7 +255,8 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     };
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new(format!("{} evrak   Toplam: {} TL", el.len(), para(toplam))).color(SOLUK),
+            RichText::new(format!("{} evrak   Toplam: {} TL", el.len(), para(toplam)))
+                .color(palet().soluk),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let Some(e) = &sec else { return };
@@ -306,7 +311,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                     }
                 }
             }
-            ui.label(RichText::new(format!("{}: {}", e.belge(), e.durum)).strong());
+            ui.label(RichText::new(format!("{}: {}", e.belge(), e.durum)).family(kalin()));
         });
     });
     let Some(e) = sec else { return };
@@ -523,7 +528,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                         para(e.tutar),
                         tarih(&e.vade)
                     ))
-                    .color(SOLUK),
+                    .color(palet().soluk),
                 );
                 ui.add_space(4.0);
                 form_izgara(ui, "ei", |ui| {
@@ -553,14 +558,14 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                     ui.label(
                         RichText::new("Evrak tutarı müşterinin borcuna geri eklenir.")
                             .small()
-                            .color(SOLUK),
+                            .color(palet().soluk),
                     );
                 }
                 if x.durum == "İade alındı" {
                     ui.label(
                         RichText::new("Evrak tutarı tedarikçiye olan borca geri eklenir.")
                             .small()
-                            .color(SOLUK),
+                            .color(palet().soluk),
                     );
                 }
                 form_butonlari(ui, &mut kaydet)

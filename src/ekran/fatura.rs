@@ -154,12 +154,12 @@ fn liste(app: &mut App, ui: &mut Ui) {
                     ui.selectable_value(&mut d.tur, Some(t), t.kisa());
                 }
             });
-        arama(ui, &mut d.ara, 200.0, "Belge no veya cari ara (Ctrl+F)");
+        arama(ui, &mut d.ara, 200.0, "No veya cari ara (Ctrl+F)");
         ui.add_space(10.0);
         tarih_araligi(ui, &mut d.bas, &mut d.bit);
     });
     let Some((bas, bit)) = aralik(&d.bas, &d.bit) else {
-        ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
+        ui.colored_label(palet().kirmizi, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
     let v = &app.v;
@@ -237,7 +237,7 @@ fn liste(app: &mut App, ui: &mut Ui) {
     if fl.is_empty() {
         ui.label(
             RichText::new("Bu filtrede fatura yok. Yeni satış faturası için F2'ye basın.")
-                .color(SOLUK),
+                .color(palet().soluk),
         );
     }
     let satis: f64 = fl
@@ -276,7 +276,7 @@ fn liste(app: &mut App, ui: &mut Ui) {
                 para(satis),
                 para(alis)
             ))
-            .color(SOLUK),
+            .color(palet().soluk),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(f) = &sec {
@@ -289,7 +289,7 @@ fn liste(app: &mut App, ui: &mut Ui) {
                 if ui.add(birincil("Düzenle")).clicked() {
                     islem = 1;
                 }
-                ui.label(RichText::new(format!("Seçili: {}", f.no)).strong());
+                ui.label(RichText::new(format!("Seçili: {}", f.no)).family(kalin()));
             }
         });
     });
@@ -348,15 +348,15 @@ fn editor(app: &mut App, ui: &mut Ui) {
     );
 
     egui::Frame::new()
-        .fill(ZEMIN_2)
-        .stroke(egui::Stroke::new(1.0, CIZGI))
+        .fill(palet().zemin_2)
+        .stroke(egui::Stroke::new(1.0, palet().cizgi))
         .corner_radius(8)
         .inner_margin(14)
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let alan = |ui: &mut Ui, etiket: &str, f: &mut dyn FnMut(&mut Ui)| {
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(etiket).color(SOLUK).size(13.0));
+                        ui.label(RichText::new(etiket).color(palet().soluk).size(13.0));
                         f(ui);
                     });
                     ui.add_space(8.0);
@@ -395,7 +395,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
                         &mut e.hesap,
                         &hesaplar,
                         Some("Açık hesap (veresiye)"),
-                        180.0,
+                        206.0,
                     );
                 });
                 alan(ui, "Belge no", &mut |ui| {
@@ -441,18 +441,18 @@ fn editor(app: &mut App, ui: &mut Ui) {
                 }
             });
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Açıklama").color(SOLUK).size(13.0));
+                ui.label(RichText::new("Açıklama").color(palet().soluk).size(13.0));
                 metin(ui, &mut e.aciklama, 380.0, "İsteğe bağlı, faturada görünür");
                 if let Some(c) = e.cari.and_then(|c| v.cari(c)) {
                     let b = oz.bakiye(c.id);
                     ui.add_space(12.0);
-                    ui.label(RichText::new(format!("Bakiye: {} TL", para(b))).color(SOLUK));
+                    ui.label(RichText::new(format!("Bakiye: {} TL", para(b))).color(palet().soluk));
                     if c.vade_gun > 0 && v.ayar.vade_takibi {
-                        ui.label(RichText::new(format!("Cari vadesi: {} gün", c.vade_gun)).color(SOLUK));
+                        ui.label(RichText::new(format!("Cari vadesi: {} gün", c.vade_gun)).color(palet().soluk));
                     }
                     if c.risk > 0.0 {
                         ui.label(
-                            RichText::new(format!("Risk limiti: {} TL", para(c.risk))).color(SOLUK),
+                            RichText::new(format!("Risk limiti: {} TL", para(c.risk))).color(palet().soluk),
                         );
                     }
                 }
@@ -487,11 +487,11 @@ fn editor(app: &mut App, ui: &mut Ui) {
                         "",
                         "",
                     ] {
-                        ui.label(RichText::new(b).strong().color(BORDO_KOYU));
+                        ui.label(RichText::new(b).family(kalin()).color(palet().baslik));
                     }
                     ui.end_row();
                     for (i, s) in e.satirlar.iter_mut().enumerate() {
-                        ui.label(RichText::new((i + 1).to_string()).color(SOLUK));
+                        ui.label(RichText::new((i + 1).to_string()).color(palet().soluk));
                         if ara_sec(ui, ("ed_urun", i), &mut s.urun, &urunler, None, 300.0) {
                             if let Some(u) = s.urun.and_then(|u| v.urun(u)) {
                                 s.fiyat = alan(if matches!(e.tur, Tur::Satis | Tur::SatisIade) {
@@ -510,7 +510,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
                             metin(ui, &mut s.miktar, 70.0, "");
                             ui.label(
                                 RichText::new(u.map(|u| u.birim.as_str()).unwrap_or(""))
-                                    .color(SOLUK),
+                                    .color(palet().soluk),
                             );
                         });
                         metin(ui, &mut s.fiyat, 90.0, "");
@@ -555,7 +555,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
                                 if x.miktar > mevcut + 1e-9 {
                                     ui.label(
                                         RichText::new(format!("Stok: {}", miktar(mevcut)))
-                                            .color(KIRMIZI)
+                                            .color(palet().kirmizi)
                                             .small(),
                                     );
                                 } else {
@@ -590,7 +590,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         if let Some(n) = hata_satir {
             ui.colored_label(
-                KIRMIZI,
+                palet().kirmizi,
                 format!("{n}. satırda sayı hatalı (iskonto 0-100 arası olmalı)."),
             );
         }
@@ -603,7 +603,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
                 };
             if c.risk > 0.0 && yeni_b > c.risk {
                 ui.colored_label(
-                    KIRMIZI,
+                    palet().kirmizi,
                     format!("Risk limiti aşılıyor: bakiye {} TL olacak.", para(yeni_b)),
                 );
             }
@@ -612,7 +612,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.add_space((ui.available_width() - 340.0).max(0.0));
         egui::Frame::new()
-            .fill(ZEMIN_2)
+            .fill(palet().zemin_2)
             .corner_radius(8)
             .inner_margin(egui::Margin::symmetric(16, 10))
             .show(ui, |ui| {
@@ -623,11 +623,11 @@ fn editor(app: &mut App, ui: &mut Ui) {
                     .striped(false)
                     .show(ui, |ui| {
                         let brut: f64 = f.satirlar.iter().map(|s| s.miktar * s.fiyat).sum();
-                        ui.label(RichText::new("Ara toplam").color(SOLUK));
+                        ui.label(RichText::new("Ara toplam").color(palet().soluk));
                         ui.label(para(brut));
                         ui.end_row();
                         if brut - f.ara() > 0.005 {
-                            ui.label(RichText::new("İskonto").color(SOLUK));
+                            ui.label(RichText::new("İskonto").color(palet().soluk));
                             ui.label(format!("-{}", para(brut - f.ara())));
                             ui.end_row();
                         }
@@ -637,15 +637,15 @@ fn editor(app: &mut App, ui: &mut Ui) {
                         }
                         for (o, k) in oranlar {
                             if o > 0 {
-                                ui.label(RichText::new(format!("KDV %{o}")).color(SOLUK));
+                                ui.label(RichText::new(format!("KDV %{o}")).color(palet().soluk));
                                 ui.label(para(k));
                                 ui.end_row();
                             }
                         }
-                        ui.label(RichText::new("Genel toplam").strong());
+                        ui.label(RichText::new("Genel toplam").family(kalin()));
                         ui.label(
                             RichText::new(format!("{} TL", para(f.toplam())))
-                                .strong()
+                                .family(kalin())
                                 .size(20.0),
                         );
                         ui.end_row();

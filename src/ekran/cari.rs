@@ -56,12 +56,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         yeni_form(app);
     }
     ui.horizontal(|ui| {
-        arama(
-            ui,
-            &mut app.cari.ara,
-            240.0,
-            "Unvan, kod, telefon, VKN ara (Ctrl+F)",
-        );
+        arama(ui, &mut app.cari.ara, 240.0, "Cari ara (Ctrl+F)");
         egui::ComboBox::from_id_salt("c_tip")
             .selected_text(if app.cari.tip.is_empty() {
                 "Tüm cariler"
@@ -132,7 +127,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             let sc = liste(ui, "c_liste", &kol, &sat, &vurgu, secili_i, h - 20.0);
             tik = sc.tik;
             kl = if sc.ac { 4 } else if sc.sil { 5 } else { 0 };
-            if sat.is_empty() { ui.label(RichText::new("Kayıtlı cari yok. “Yeni cari” düğmesiyle müşteri veya tedarikçi ekleyin.").color(SOLUK)); }
+            if sat.is_empty() { ui.label(RichText::new("Kayıtlı cari yok. “Yeni cari” düğmesiyle müşteri veya tedarikçi ekleyin.").color(palet().soluk)); }
         });
         s.empty();
         s.cell(|ui| detay(app, ui));
@@ -150,12 +145,12 @@ fn detay(app: &mut App, ui: &mut Ui) {
         ui.add_space(30.0);
         ui.label(
             RichText::new("Ekstresini ve bilgilerini görmek için soldan bir cari seçin.")
-                .color(SOLUK),
+                .color(palet().soluk),
         );
         return;
     };
     let b = app.oz.bakiye(c.id);
-    ui.add(egui::Label::new(RichText::new(&c.unvan).size(20.0).strong()).truncate());
+    ui.add(egui::Label::new(RichText::new(&c.unvan).size(20.0).family(kalin())).truncate());
     ui.label(
         RichText::new(
             [
@@ -170,7 +165,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
             .collect::<Vec<_>>()
             .join("   "),
         )
-        .color(SOLUK),
+        .color(palet().soluk),
     );
     if !c.vkn.is_empty() || !c.adres.is_empty() {
         ui.label(
@@ -183,7 +178,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
                 },
                 c.adres
             ))
-            .color(SOLUK)
+            .color(palet().soluk)
             .small(),
         );
     }
@@ -196,22 +191,26 @@ fn detay(app: &mut App, ui: &mut Ui) {
         },
         format!("{} TL", para(b.abs())),
         if b > 0.005 {
-            YESIL
+            palet().yesil
         } else if b < -0.005 {
-            KIRMIZI
+            palet().kirmizi
         } else {
-            INK
+            palet().ink
         },
     )];
     if c.risk > 0.0 {
         k.push((
             "Risk limiti",
             format!("{} TL", para(c.risk)),
-            if b > c.risk { KIRMIZI } else { INK },
+            if b > c.risk {
+                palet().kirmizi
+            } else {
+                palet().ink
+            },
         ));
     }
     if c.vade_gun > 0 && app.v.ayar.vade_takibi {
-        k.push(("Vade", format!("{} gün", c.vade_gun), INK));
+        k.push(("Vade", format!("{} gün", c.vade_gun), palet().ink));
     }
     kartlar(ui, &k);
     let mut islem = std::mem::take(&mut app.cari.klavye);
@@ -247,15 +246,12 @@ fn detay(app: &mut App, ui: &mut Ui) {
         app.cari.kalemsiz = !kalemli;
     }
     let Some((bas, bit)) = aralik(&app.cari.bas, &app.cari.bit) else {
-        ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
+        ui.colored_label(palet().kirmizi, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
-    let mut r = crate::rapor::cari_ekstre(&app.v, c.id, &bas, &bit, kalemli);
-    if !app.v.ayar.vade_takibi {
-        r = r.sutun_cikar(&["Vade"]);
-    }
     // Ekranda vade sütunu gösterilmez (PDF'te vardır); dar panelde açıklamaya yer kalsın.
-    let mut ekran = r.sutun_cikar(&["Vade"]);
+    let mut ekran =
+        crate::rapor::cari_ekstre(&app.v, c.id, &bas, &bit, kalemli).sutun_cikar(&["Vade"]);
     // Dar panelde tarih ve belge no kesilmesin; kalem metinleri zaten boş sütunlara taşabiliyor.
     for k in &mut ekran.kolonlar {
         k.1 = match k.0.as_str() {
@@ -271,7 +267,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
     match islem {
         1 => super::finans::fin_ac(app, "Tahsilat", Some(c.id)),
         2 => super::finans::fin_ac(app, "Tediye", Some(c.id)),
-        3 => { let b = crate::pdf::rapor(&r, &app.v.firma); app.pdf(&format!("ekstre_{}", c.unvan), b); }
+        3 => { let e = crate::rapor::cari_ekstre_pdf(&app.v, c.id, &bas, &bit, kalemli); let b = crate::pdf::ekstre(&e, &app.v.firma); app.pdf(&format!("ekstre_{}", c.unvan), b); }
         4 => app.cari.form = Some(Form { id: c.id, kod: c.kod, unvan: c.unvan, tip: c.tip, vkn: c.vkn, vd: c.vd, adres: c.adres, tel: c.tel, eposta: c.eposta,
             vade: if c.vade_gun > 0 { c.vade_gun.to_string() } else { String::new() }, risk: alan(c.risk) }),
         5 => app.onayla(format!("{} carisi silinecek. Faturası veya ödemesi olan cari silinemez. Bu işlem geri alınamaz.", c.unvan), Onay::Sil("cari", c.id)),

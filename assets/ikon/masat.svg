@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Masat</title>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#1238B8"/>
+  <path d="M62 190V68l60 70 60-70v70" fill="none" stroke="#fff" stroke-width="32" stroke-linejoin="round"/>
+  <path d="M46 188h32v4a16 16 0 0 1-32 0z" fill="#fff"/>
+  <rect x="150" y="136" width="64" height="18" rx="7" fill="#FF5A4F"/>
+  <path d="M167 154h30l3 38a16 16 0 0 1-16 16h-4a16 16 0 0 1-16-16z" fill="#19C5BC"/>
+</svg>

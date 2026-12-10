@@ -136,7 +136,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 ui.add_space(6.0);
                 ui.label(
                     RichText::new(format!("Toplam: {} TL", para(toplam)))
-                        .strong()
+                        .family(kalin())
                         .size(17.0),
                 );
             });
@@ -166,18 +166,24 @@ fn hesap_detay(app: &mut App, ui: &mut Ui) {
         return;
     };
     ui.horizontal(|ui| {
-        ui.label(RichText::new(&h.ad).size(20.0).strong());
-        ui.label(RichText::new(format!("{}  {}", h.tur, h.iban)).color(SOLUK));
+        ui.label(RichText::new(&h.ad).size(20.0).family(kalin()));
+        ui.label(RichText::new(format!("{}  {}", h.tur, h.iban)).color(palet().soluk));
     });
     let mut islem = 0;
     ui.horizontal(|ui| {
         let bk = app.oz.kasa(h.id);
         ui.allocate_ui(egui::vec2(240.0, 70.0), |ui| {
-            kart(
+            kartlar(
                 ui,
-                "Bakiye",
-                format!("{} TL", para(bk)),
-                if bk < 0.0 { KIRMIZI } else { INK },
+                &[(
+                    "Bakiye",
+                    format!("{} TL", para(bk)),
+                    if bk < 0.0 {
+                        palet().kirmizi
+                    } else {
+                        palet().ink
+                    },
+                )],
             )
         });
         ui.vertical(|ui| {
@@ -200,7 +206,7 @@ fn hesap_detay(app: &mut App, ui: &mut Ui) {
     });
     tarih_araligi(ui, &mut app.kasa.bas, &mut app.kasa.bit);
     let Some((bas, bit)) = aralik(&app.kasa.bas, &app.kasa.bit) else {
-        ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
+        ui.colored_label(palet().kirmizi, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
     let yh = ui.available_height() - 50.0;
@@ -268,7 +274,9 @@ fn hesap_detay(app: &mut App, ui: &mut Ui) {
             islem = 6;
         }
         if fl.is_empty() {
-            ui.label(RichText::new("Bu aralıkta tahsilat, ödeme veya virman yok.").color(SOLUK));
+            ui.label(
+                RichText::new("Bu aralıkta tahsilat, ödeme veya virman yok.").color(palet().soluk),
+            );
         }
         if let Some(x) = app
             .kasa
@@ -277,7 +285,10 @@ fn hesap_detay(app: &mut App, ui: &mut Ui) {
             .cloned()
         {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("Seçili: {} {} TL", x.tur, para(x.tutar))).strong());
+                ui.label(
+                    RichText::new(format!("Seçili: {} {} TL", x.tur, para(x.tutar)))
+                        .family(kalin()),
+                );
                 if x.tur != "Virman" && ui.button("Makbuz PDF").clicked() {
                     islem = 4;
                 }
@@ -320,8 +331,8 @@ fn hesap_detay(app: &mut App, ui: &mut Ui) {
     }
     match islem {
         1 => {
-            let r = crate::rapor::hesap_ekstre(&app.v, h.id, &bas, &bit);
-            let b = crate::pdf::rapor(&r, &app.v.firma);
+            let e = crate::rapor::hesap_ekstre_pdf(&app.v, h.id, &bas, &bit);
+            let b = crate::pdf::ekstre(&e, &app.v.firma);
             app.pdf(&format!("hesap_{}", h.ad), b);
         }
         2 => {
@@ -377,7 +388,7 @@ pub fn gider_goster(app: &mut App, ui: &mut Ui) {
         tarih_araligi(ui, &mut d.bas, &mut d.bit);
     });
     let Some((bas, bit)) = aralik(&d.bas, &d.bit) else {
-        ui.colored_label(KIRMIZI, "Tarih GG.AA.YYYY biçiminde olmalı.");
+        ui.colored_label(palet().kirmizi, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
     let v = &app.v;
@@ -394,9 +405,9 @@ pub fn gider_goster(app: &mut App, ui: &mut Ui) {
     kartlar(
         ui,
         &[
-            ("Toplam gider", format!("{} TL", para(top)), INK),
-            ("İndirilecek KDV", format!("{} TL", para(kdv)), INK),
-            ("Kayıt", gl.len().to_string(), INK),
+            ("Toplam gider", format!("{} TL", para(top)), palet().ink),
+            ("İndirilecek KDV", format!("{} TL", para(kdv)), palet().ink),
+            ("Kayıt", gl.len().to_string(), palet().ink),
         ],
     );
     let kol: Vec<(String, f64, char)> = [
@@ -434,7 +445,7 @@ pub fn gider_goster(app: &mut App, ui: &mut Ui) {
             RichText::new(
                 "Bu aralıkta gider yok. Kira, elektrik, maaş gibi giderleri buraya girin.",
             )
-            .color(SOLUK),
+            .color(palet().soluk),
         );
     }
     let mut islem = if sc.ac {
@@ -451,7 +462,8 @@ pub fn gider_goster(app: &mut App, ui: &mut Ui) {
     if let Some(g) = &sec {
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(format!("Seçili: {} {} TL", g.kategori, para(g.tutar))).strong(),
+                RichText::new(format!("Seçili: {} {} TL", g.kategori, para(g.tutar)))
+                    .family(kalin()),
             );
             if ui.button("Düzenle").clicked() {
                 islem = 1;
@@ -586,7 +598,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                                 if let Some(b) = bakiye {
                                     ui.label(
                                         RichText::new(format!("Bakiye: {} TL", para(b)))
-                                            .color(SOLUK)
+                                            .color(palet().soluk)
                                             .small(),
                                     );
                                 }

@@ -6,7 +6,7 @@ use crate::{App, Ekran};
 pub fn goster(app: &mut App, ui: &mut Ui) {
     let bugun = bugun();
     baslik(ui, "Ana panel", |ui| {
-        ui.label(RichText::new(tarih(&bugun)).color(SOLUK));
+        ui.label(RichText::new(tarih(&bugun)).color(palet().soluk));
     });
     let v = &app.v;
     let oz = &app.oz;
@@ -32,18 +32,22 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     kartlar(
         ui,
         &[
-            ("Bugünkü satış", format!("{} TL", para(satis)), INK),
-            ("Kasa", format!("{} TL", para(tur_top("Kasa"))), INK),
+            ("Bugünkü satış", format!("{} TL", para(satis)), palet().ink),
+            ("Kasa", format!("{} TL", para(tur_top("Kasa"))), palet().ink),
             (
                 "Banka ve POS",
                 format!("{} TL", para(tur_top("Banka") + tur_top("POS"))),
-                INK,
+                palet().ink,
             ),
-            ("Alacaklar", format!("{} TL", para(alacak)), YESIL),
+            ("Alacaklar", format!("{} TL", para(alacak)), palet().yesil),
             (
                 "Borçlar",
                 format!("{} TL", para(borc)),
-                if borc > 0.0 { KIRMIZI } else { INK },
+                if borc > 0.0 {
+                    palet().kirmizi
+                } else {
+                    palet().ink
+                },
             ),
         ],
     );
@@ -151,7 +155,11 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         .collect();
     let mut git = None;
 
+    ui.spacing_mut().item_spacing.x = 28.0;
     ui.columns(2, |c| {
+        for ui in c.iter_mut() {
+            ui.spacing_mut().item_spacing.x = 8.0;
+        }
         alt_baslik(
             &mut c[0],
             if vt {
@@ -167,7 +175,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 } else {
                     "Alacaklı olduğunuz cari yok."
                 })
-                .color(SOLUK),
+                .color(palet().soluk),
             );
         } else if tablo(&mut c[0], "p_ths", &kol("Müşteri"), &ta, &tv, None, 190.0).is_some() {
             git = Some(Ekran::Cari);
@@ -175,7 +183,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         c[0].add_space(8.0);
         alt_baslik(&mut c[0], "Azalan stoklar");
         if az_sat.is_empty() {
-            c[0].label(RichText::new("Minimumun altına düşen ürün yok.").color(SOLUK));
+            c[0].label(RichText::new("Minimumun altına düşen ürün yok.").color(palet().soluk));
         } else if tablo(
             &mut c[0],
             "p_stok",
@@ -210,16 +218,18 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 } else {
                     "Borçlu olduğunuz cari yok."
                 })
-                .color(SOLUK),
+                .color(palet().soluk),
             );
         } else if tablo(&mut c[1], "p_tdy", &kol("Tedarikçi"), &oa, &ov, None, 190.0).is_some() {
             git = Some(Ekran::Cari);
         }
         c[1].add_space(8.0);
         alt_baslik(&mut c[1], "Son faturalar");
+        let son_h = (c[1].available_height() - 44.0).max(120.0);
         if son_sat.is_empty() {
             c[1].label(
-                RichText::new("Henüz fatura yok. F2 ile satış faturası kesin.").color(SOLUK),
+                RichText::new("Henüz fatura yok. F2 ile satış faturası kesin.")
+                    .color(palet().soluk),
             );
         } else if tablo(
             &mut c[1],
@@ -233,7 +243,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             &son_sat,
             &[],
             None,
-            190.0,
+            son_h,
         )
         .is_some()
         {

@@ -155,6 +155,48 @@ pub fn veri_dir() -> PathBuf {
     };
     base.unwrap_or_else(|| PathBuf::from(".")).join("Masat")
 }
+/// Linux uygulama menüsü kaydı (.desktop). Programın yolu tırnak içinde ve kaçışlı yazılır.
+#[cfg(any(target_os = "linux", test))]
+pub fn menu_kaydi(program: &str, ikon: &str) -> String {
+    let mut yol = String::new();
+    for c in program.chars() {
+        match c {
+            // Önce Exec kuralı (\\c), sonra dosyanın metin kuralı (\\ -> \\\\) uygulanır.
+            '\\' => yol.push_str("\\\\\\\\"),
+            '"' | '`' | '$' => {
+                yol.push_str("\\\\");
+                yol.push(c);
+            }
+            '%' => yol.push_str("%%"),
+            c => yol.push(c),
+        }
+    }
+    format!(
+        "[Desktop Entry]\nType=Application\nName=Masat\nGenericName=Ön muhasebe\nComment=Fatura, cari, stok, kasa ve raporlar\nExec=\"{yol}\"\nIcon={}\nTerminal=false\nCategories=Office;Finance;\nStartupWMClass=masat\n",
+        ikon.replace('\\', "\\\\")
+    )
+}
+/// Masat'ı yalnızca bu kullanıcının uygulama menüsüne ekler. Program taşınırsa yeniden çalıştırılmalıdır.
+#[cfg(target_os = "linux")]
+pub fn menuye_ekle(ikon: &[u8]) -> std::io::Result<()> {
+    let program = env::current_exe()?;
+    let program = program.to_string_lossy();
+    if program.contains(['\n', '\r']) {
+        return Err(std::io::Error::other("program yolu geçersiz"));
+    }
+    let veri = veri_dir();
+    let kok = veri.parent().unwrap_or(&veri);
+    let ikon_dir = kok.join("icons/hicolor/256x256/apps");
+    let menu_dir = kok.join("applications");
+    std::fs::create_dir_all(&ikon_dir)?;
+    std::fs::create_dir_all(&menu_dir)?;
+    let ikon_yol = ikon_dir.join("masat.png");
+    std::fs::write(&ikon_yol, ikon)?;
+    std::fs::write(
+        menu_dir.join("masat.desktop"),
+        menu_kaydi(&program, &ikon_yol.to_string_lossy()),
+    )
+}
 /// Dosya adında yalnızca harf, rakam ve _ bırakır (yol aşımı ve kabuk karakterlerine karşı).
 pub fn dosya_adi(s: &str) -> String {
     s.chars()

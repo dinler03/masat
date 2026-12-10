@@ -118,29 +118,27 @@ pub fn cari_ekstre(v: &Veri, cid: i64, bas: &str, bit: &str, kalemler: bool) -> 
         ],
     );
     r.yatay = false;
+    let devir_satiri = |b: f64| {
+        let mut s = vec![String::new(); 7];
+        s[0] = tarih(bas);
+        s[2] = "Devreden bakiye".into();
+        s[6] = para(b);
+        s
+    };
     let mut b = 0.0;
+    let mut devreden = 0.0;
     let (mut borc, mut alacak) = (0.0, 0.0);
     for o in cari_olaylar(v, cid) {
         if !bas.is_empty() && o.tarih.as_str() < bas {
             b += o.tutar;
+            devreden = b;
             continue;
         }
         if !aralikta(&o.tarih, "", bit) {
             continue;
         }
-        if r.satirlar.is_empty() && b != 0.0 {
-            r.ekle(
-                vec![
-                    tarih(bas),
-                    String::new(),
-                    "Devreden bakiye".into(),
-                    String::new(),
-                    String::new(),
-                    String::new(),
-                    para(b),
-                ],
-                0,
-            );
+        if r.satirlar.is_empty() && devreden != 0.0 {
+            r.ekle(devir_satiri(devreden), 0);
         }
         b += o.tutar;
         if o.tutar > 0.0 {
@@ -183,6 +181,12 @@ pub fn cari_ekstre(v: &Veri, cid: i64, bas: &str, bit: &str, kalemler: bool) -> 
             }
         }
     }
+    if devreden.abs() > 0.005 {
+        if r.satirlar.is_empty() {
+            r.ekle(devir_satiri(devreden), 0);
+        }
+        r.ozet("Devreden bakiye", para(devreden));
+    }
     r.ozet("Toplam borç", para(borc));
     r.ozet("Toplam alacak", para(alacak));
     r.ozet(
@@ -200,6 +204,207 @@ pub fn cari_ekstre(v: &Veri, cid: i64, bas: &str, bit: &str, kalemler: bool) -> 
         ),
     );
     r
+}
+
+/// Ekstre PDF'inin verisi (cari veya kasa/banka). Tutarlar ekrandaki ekstreyle aynı olaylardan gelir.
+#[derive(Default)]
+pub struct Ekstre {
+    pub baslik: String,
+    pub donem: String,
+    /// Kime ait: üst etiket, ad ve altındaki bilgi satırları.
+    pub kime: (String, String, Vec<String>),
+    /// Üstteki kutu: etiket ve varsa vadesi geçen tutar.
+    pub kutu: String,
+    pub geciken: f64,
+    /// Sütun adları: belge, artış, azalış.
+    pub kolonlar: [&'static str; 3],
+    pub vadeli: bool,
+    /// true: bakiye "B" / "A" ekiyle yazılır; false: eksi işaretiyle.
+    pub borc_alacak: bool,
+    pub devir_adi: &'static str,
+    pub devreden: f64,
+    pub artis: f64,
+    pub azalis: f64,
+    pub bakiye: f64,
+    pub satirlar: Vec<EkstreSatir>,
+    pub notlar: Vec<String>,
+}
+#[derive(Default)]
+pub struct EkstreSatir {
+    pub tarih: String,
+    pub belge: String,
+    pub aciklama: String,
+    pub vade: String,
+    pub tutar: f64,
+    pub bakiye: f64,
+    /// Fatura kalemleri ve KDV: ad, miktar ve fiyat, tutar. Toplamları faturanın tutarını verir.
+    pub kalemler: Vec<[String; 3]>,
+}
+impl Ekstre {
+    fn isle(&mut self, s: EkstreSatir, devreden: bool) {
+        self.bakiye += s.tutar;
+        if devreden {
+            self.devreden = self.bakiye;
+            return;
+        }
+        if s.tutar > 0.0 {
+            self.artis += s.tutar;
+        } else {
+            self.azalis -= s.tutar;
+        }
+        self.satirlar.push(EkstreSatir {
+            bakiye: self.bakiye,
+            ..s
+        });
+    }
+    /// Başlangıç seçilmediyse dönem ilk hareketin tarihinden başlar.
+    fn donem_yaz(&mut self, bas: &str, bit: &str) {
+        let son = tarih(if bit.is_empty() { bugun() } else { bit.into() }.as_str());
+        let ilk = if bas.is_empty() {
+            self.satirlar.first().map(|s| s.tarih.clone())
+        } else {
+            Some(tarih(bas))
+        };
+        self.donem = match ilk {
+            Some(i) if i != son => format!("{i} - {son} dönemi"),
+            _ => son,
+        };
+    }
+}
+fn fatura_kalemleri(v: &Veri, f: &Fatura) -> Vec<[String; 3]> {
+    let mut k: Vec<[String; 3]> = f
+        .satirlar
+        .iter()
+        .map(|s| {
+            let birim = v.urun(s.urun_id).map(|u| kb(&u.birim)).unwrap_or_default();
+            let isk = if s.isk > 0.0 {
+                format!(" (%{} isk.)", tr(s.isk, 3))
+            } else {
+                String::new()
+            };
+            [
+                v.urun_ad(s.urun_id),
+                format!("{} {birim} × {}{isk}", miktar(s.miktar), para(s.fiyat)),
+                para(s.net()),
+            ]
+        })
+        .collect();
+    if f.kdv().abs() > 0.005 {
+        k.push(["KDV".into(), String::new(), para(f.kdv())]);
+    }
+    k
+}
+/// Cariye gönderilecek ekstre: ifadeler alıcının gözünden yazılır ("borcunuz", "alacağınız").
+pub fn cari_ekstre_pdf(v: &Veri, cid: i64, bas: &str, bit: &str, kalemler: bool) -> Ekstre {
+    let c = v.cari(cid).cloned().unwrap_or_default();
+    let mut e = Ekstre {
+        baslik: "Cari hesap ekstresi".into(),
+        kolonlar: ["Belge", "Borç", "Alacak"],
+        vadeli: v.ayar.vade_takibi,
+        borc_alacak: true,
+        devir_adi: "Devreden bakiye",
+        ..Default::default()
+    };
+    for o in cari_olaylar(v, cid) {
+        if !aralikta(&o.tarih, "", bit) {
+            continue;
+        }
+        let f = o
+            .fatura_id
+            .and_then(|id| v.faturalar.iter().find(|f| f.id == id));
+        let once = !bas.is_empty() && o.tarih.as_str() < bas;
+        e.isle(
+            EkstreSatir {
+                tarih: tarih(&o.tarih),
+                belge: o.belge,
+                aciklama: o.aciklama,
+                vade: f
+                    .map(|f| fatura_vade(&f.vade, &f.tarih))
+                    .unwrap_or_default(),
+                tutar: o.tutar,
+                kalemler: f
+                    .filter(|_| kalemler)
+                    .map(|f| fatura_kalemleri(v, f))
+                    .unwrap_or_default(),
+                ..Default::default()
+            },
+            once,
+        );
+    }
+    e.donem_yaz(bas, bit);
+    let b = bugun();
+    let gun = tarih(if bit.is_empty() { &b } else { bit });
+    e.kutu = if e.bakiye > 0.005 {
+        format!("{gun} itibarıyla borcunuz")
+    } else if e.bakiye < -0.005 {
+        format!("{gun} itibarıyla alacağınız")
+    } else {
+        format!("{gun} itibarıyla bakiyeniz")
+    };
+    // Gecikme bugüne göre hesaplanır; geçmiş bir tarihte biten ekstrede yazılmaz.
+    if v.ayar.vade_takibi && e.bakiye > 0.005 && (bit.is_empty() || bit >= b.as_str()) {
+        e.geciken = acik_kalemler(v, cid)
+            .iter()
+            .filter(|k| k.alacak && gecikme(&k.vade) > 0)
+            .map(|k| k.kalan)
+            .sum();
+    }
+    let vergi = [("V.D.: ", &c.vd), ("VKN/TCKN: ", &c.vkn)]
+        .iter()
+        .filter(|x| !x.1.is_empty())
+        .map(|x| format!("{}{}", x.0, x.1))
+        .collect::<Vec<_>>()
+        .join(", ");
+    e.kime = ("Sayın".into(), c.unvan, vec![c.adres, vergi, c.tel]);
+    e.notlar
+        .push("B: borcunuz, A: alacağınız. Tutarlar TL'dir.".into());
+    if e.bakiye > 0.005 && !v.firma.iban.is_empty() {
+        e.notlar
+            .push(format!("Ödemeleriniz için IBAN: {}", v.firma.iban));
+    }
+    e.notlar
+        .push("Kayıtlarınızla fark varsa lütfen bize bildirin.".into());
+    e
+}
+pub fn hesap_ekstre_pdf(v: &Veri, hid: i64, bas: &str, bit: &str) -> Ekstre {
+    let h = v.hesap(hid).cloned().unwrap_or_default();
+    let mut e = Ekstre {
+        baslik: "Hesap ekstresi".into(),
+        kolonlar: ["İşlem", "Giriş", "Çıkış"],
+        devir_adi: if bas.is_empty() {
+            "Açılış bakiyesi"
+        } else {
+            "Devreden bakiye"
+        },
+        devreden: h.acilis,
+        bakiye: h.acilis,
+        ..Default::default()
+    };
+    for o in hesap_olaylar(v, hid) {
+        if !aralikta(&o.tarih, "", bit) {
+            continue;
+        }
+        let once = !bas.is_empty() && o.tarih.as_str() < bas;
+        e.isle(
+            EkstreSatir {
+                tarih: tarih(&o.tarih),
+                belge: o.tur,
+                aciklama: o.aciklama,
+                tutar: o.tutar,
+                ..Default::default()
+            },
+            once,
+        );
+    }
+    e.donem_yaz(bas, bit);
+    let b = bugun();
+    e.kutu = format!(
+        "{} itibarıyla bakiye",
+        tarih(if bit.is_empty() { &b } else { bit })
+    );
+    e.kime = (h.tur, h.ad, vec![h.iban]);
+    e.notlar.push("Tutarlar TL'dir.".into());
+    e
 }
 
 pub fn stok_ekstre(v: &Veri, urun: Option<i64>, bas: &str, bit: &str) -> Rapor {

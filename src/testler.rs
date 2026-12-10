@@ -464,9 +464,17 @@ fn esit_karli_urunler_sabit_sirada() {
 fn vade_takibi_ayari() {
     let d = db();
     assert!(d.yukle().unwrap().ayar.vade_takibi, "varsayılan açık");
-    d.ayar(&Ayar { vade_takibi: false }).unwrap();
+    d.ayar(&Ayar {
+        vade_takibi: false,
+        ..Default::default()
+    })
+    .unwrap();
     assert!(!d.yukle().unwrap().ayar.vade_takibi);
-    d.ayar(&Ayar { vade_takibi: true }).unwrap();
+    d.ayar(&Ayar {
+        vade_takibi: true,
+        ..Default::default()
+    })
+    .unwrap();
     assert!(d.yukle().unwrap().ayar.vade_takibi);
 }
 
@@ -476,4 +484,144 @@ fn fatura_vade_metni() {
     assert_eq!(fatura_vade("", "2026-01-01"), "Belirsiz");
     assert_eq!(fatura_vade("2026-01-01", "2026-01-01"), "Yok");
     assert_eq!(fatura_vade("2026-01-31", "2026-01-01"), "31.01.2026");
+}
+
+#[test]
+fn tema_ayari() {
+    let d = Db::ac(std::path::Path::new(":memory:")).unwrap();
+    assert!(!d.yukle().unwrap().ayar.koyu_tema, "varsayılan aydınlık");
+    d.ayar(&Ayar {
+        koyu_tema: true,
+        vade_takibi: false,
+    })
+    .unwrap();
+    let a = d.yukle().unwrap().ayar;
+    assert!(a.koyu_tema && !a.vade_takibi, "ayarlar birbirini ezmez");
+}
+
+#[test]
+fn dar_pencerede_kuculur() {
+    assert_eq!(crate::sigan_zum(1.0, 1280.0), 1.0);
+    assert!((crate::sigan_zum(1.0, 1000.0) * 1200.0 - 1000.0).abs() < 0.1);
+    assert_eq!(crate::sigan_zum(1.3, 1000.0), 1.3, "kullanıcı büyüttü");
+    assert_eq!(crate::sigan_zum(0.8, 1280.0), 0.8, "kullanıcı küçülttü");
+}
+
+/// Ekstre PDF'i ekrandaki ekstreyle aynı tutarları verir; kalemler + KDV fatura tutarına eşittir.
+#[test]
+fn ekstre_pdf_tutarlari() {
+    let (mut d, u, m, ..) = kur();
+    for i in 0..70 {
+        d.fatura(&Fatura {
+            no: format!("STF-1{i:03}"),
+            tur: Tur::Satis,
+            cari_id: Some(m),
+            tarih: gun_ekle("2026-02-01", i),
+            vade: gun_ekle("2026-02-01", i + 30),
+            satirlar: (0..1 + i % 4)
+                .map(|k| satir(u, 1.0 + k as f64, 500.0, 1.0))
+                .collect(),
+            ..Default::default()
+        })
+        .unwrap();
+    }
+    let v = d.yukle().unwrap();
+    for (bas, bit) in [("", ""), ("2026-03-01", "2026-03-31"), ("2030-01-01", "")] {
+        let e = crate::rapor::cari_ekstre_pdf(&v, m, bas, bit, true);
+        let r = crate::rapor::cari_ekstre(&v, m, bas, bit, false);
+        let oz = |ad: &str| r.ozet.iter().find(|o| o.0 == ad).map(|o| o.1.clone());
+        assert_eq!(oz("Toplam borç").unwrap(), para(e.artis));
+        assert_eq!(oz("Toplam alacak").unwrap(), para(e.azalis));
+        assert!(oz("Bakiye").unwrap().starts_with(&para(e.bakiye.abs())));
+        assert!((e.devreden + e.artis - e.azalis - e.bakiye).abs() < 0.005);
+        assert_eq!(oz("Devreden bakiye").is_some(), e.devreden.abs() > 0.005);
+        for s in e.satirlar.iter().filter(|s| !s.kalemler.is_empty()) {
+            let t: f64 = s.kalemler.iter().map(|k| sayi(&k[2]).unwrap()).sum();
+            assert!((t - s.tutar.abs()).abs() < 0.02, "{}", s.belge);
+        }
+        assert!(crate::pdf::ekstre(&e, &v.firma).starts_with(b"%PDF"));
+    }
+    let h = v.hesaplar[0].id;
+    let e = crate::rapor::hesap_ekstre_pdf(&v, h, "", "");
+    assert!((e.bakiye - Ozet::hesapla(&v).kasa(h)).abs() < 0.005);
+    assert!(crate::pdf::ekstre(&e, &v.firma).starts_with(b"%PDF"));
+}
+/// Görsel kontrol: MASAT_PDF_DIR verilirse örnek verilerle ekstre, fatura, makbuz ve rapor PDF'leri yazar.
+#[cfg(debug_assertions)]
+#[test]
+fn ornek_pdfler() {
+    let Ok(dir) = std::env::var("MASAT_PDF_DIR") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let yaz = |ad: &str, b: Vec<u8>| std::fs::write(dir.join(format!("{ad}.pdf")), b).unwrap();
+    let mut d = db();
+    crate::demo::doldur(&mut d).unwrap();
+    let b = bugun();
+    let hazirla = |v: &Veri, on: &str| {
+        for c in &v.cariler {
+            let e = crate::rapor::cari_ekstre_pdf(v, c.id, "", "", true);
+            yaz(&format!("{on}_{}", c.kod), crate::pdf::ekstre(&e, &v.firma));
+        }
+    };
+    let v = d.yukle().unwrap();
+    hazirla(&v, "kisa");
+    let c = v
+        .cariler
+        .iter()
+        .find(|c| c.unvan == "Öztürk Kasap")
+        .unwrap();
+    let e = crate::rapor::cari_ekstre_pdf(&v, c.id, &gun_ekle(&b, -15), "", false);
+    yaz("devreden", crate::pdf::ekstre(&e, &v.firma));
+    let e = crate::rapor::hesap_ekstre_pdf(&v, v.hesaplar[0].id, "", "");
+    yaz("hesap", crate::pdf::ekstre(&e, &v.firma));
+    yaz("fatura", crate::pdf::fatura(&v.faturalar[0], &v));
+    yaz("makbuz", crate::pdf::makbuz(&v.finler[0], &v));
+    let r = crate::rapor::kar_zarar(&v, "", "").0;
+    yaz("rapor", crate::pdf::rapor(&r, &v.firma));
+    crate::demo::kalabalik(&mut d).unwrap();
+    let mut v = d.yukle().unwrap();
+    hazirla(&v, "uzun");
+    // Uç durumlar: 70 kalemli fatura, çok satırlı adres, logo (MASAT_LOGO), hareketsiz dönem, vade takibi kapalı.
+    v.firma.logo = std::env::var("MASAT_LOGO").unwrap_or_default();
+    let c = v
+        .cariler
+        .iter_mut()
+        .find(|c| c.unvan == "Öztürk Kasap")
+        .unwrap();
+    c.adres = "Kemeraltı Çarşısı 871 Sokak\nNo: 14/B Konak / İzmir".into();
+    (c.vd, c.vkn) = ("Konak".into(), "1234567890".into());
+    let id = c.id;
+    let f = v.faturalar.iter_mut().find(|f| f.no == "STF-0001").unwrap();
+    f.satirlar = f.satirlar.iter().cycle().take(70).cloned().collect();
+    let e = crate::rapor::cari_ekstre_pdf(&v, id, &f_tarih(&v, "STF-0001"), "", true);
+    yaz("cok_kalemli", crate::pdf::ekstre(&e, &v.firma));
+    v.ayar.vade_takibi = false;
+    let e = crate::rapor::cari_ekstre_pdf(&v, id, "2030-01-01", "2030-01-31", true);
+    yaz("hareketsiz", crate::pdf::ekstre(&e, &v.firma));
+}
+#[cfg(debug_assertions)]
+fn f_tarih(v: &Veri, no: &str) -> String {
+    v.faturalar
+        .iter()
+        .find(|f| f.no == no)
+        .map(|f| f.tarih.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn ikon_ve_menu_kaydi() {
+    let i = crate::ikon();
+    assert_eq!((i.width, i.height), (256, 256));
+    let k = menu_kaydi("/home/ad/Yeni Klasör/%50 $x/masat-linux", "/i/masat.png");
+    assert!(
+        k.contains("\nExec=\"/home/ad/Yeni Klasör/%%50 \\\\$x/masat-linux\"\n"),
+        "{k}"
+    );
+    assert!(k.contains("\nIcon=/i/masat.png\n"));
+    // Elle deneme: XDG_DATA_HOME=<geçici klasör> MASAT_MENU_DENE=1 cargo test ikon_ve
+    #[cfg(target_os = "linux")]
+    if std::env::var("MASAT_MENU_DENE").is_ok() {
+        menuye_ekle(crate::IKON).unwrap();
+    }
 }
