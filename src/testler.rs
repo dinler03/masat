@@ -625,3 +625,28 @@ fn ikon_ve_menu_kaydi() {
         menuye_ekle(crate::IKON).unwrap();
     }
 }
+
+/// Bağımlılık sürümü değişince lisans listesi de yenilenmeli: python3 araclar/lisanslar.py
+#[test]
+fn lisans_listesi_guncel() {
+    use crate::ekran::ayarlar::{LISANS, UCUNCU_TARAF};
+    assert!(LISANS.contains("GNU GENERAL PUBLIC LICENSE"));
+    let kilit = include_str!("../Cargo.lock").replace('\r', "");
+    let paketler: std::collections::HashSet<(&str, &str)> = kilit
+        .split("[[package]]")
+        .filter_map(|p| {
+            let al = |k: &str| p.lines().find_map(|s| s.strip_prefix(k)?.strip_suffix('"'));
+            Some((al("name = \"")?, al("version = \"")?))
+        })
+        .collect();
+    let mut n = 0;
+    for s in UCUNCU_TARAF.lines().filter(|s| s.starts_with("| ")) {
+        let h: Vec<&str> = s.split('|').map(str::trim).collect();
+        let ad = h[1].trim_start_matches('[').split(']').next().unwrap();
+        if h[2].starts_with(|c: char| c.is_ascii_digit()) {
+            assert!(paketler.contains(&(ad, h[2])), "liste eski: {ad} {}", h[2]);
+            n += 1;
+        }
+    }
+    assert!(n > 200, "{n}");
+}

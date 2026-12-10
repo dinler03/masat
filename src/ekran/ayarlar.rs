@@ -40,6 +40,21 @@ fn yedekler() -> Vec<PathBuf> {
     v
 }
 
+/// Lisans metinleri programın içindedir; program tek dosya olarak verilse de yanında gider.
+pub const LISANS: &str = include_str!("../../LICENSE");
+pub const UCUNCU_TARAF: &str = include_str!("../../UCUNCU-TARAF-LISANSLAR.md");
+/// Metni veri klasörüne yazıp varsayılan metin programında açar.
+fn lisans_ac(app: &mut App, ad: &str, metin: &str) {
+    let p = veri_dir().join(ad);
+    match std::fs::write(&p, metin) {
+        Ok(_) => {
+            app.bilgi(&format!("Lisans metni açılıyor: {}", p.display()));
+            ac(&p);
+        }
+        Err(e) => app.hata(&format!("Lisans metni yazılamadı: {e}")),
+    }
+}
+
 pub fn goster(app: &mut App, ui: &mut Ui) {
     baslik(ui, "Ayarlar", |_| {});
     let mut islem = 0;
@@ -74,6 +89,16 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| { if ui.add(birincil("Firma bilgilerini kaydet")).clicked() { islem = 1; } });
+
+            ui.add_space(20.0);
+            alt_baslik(ui, "Hakkında");
+            ui.label(RichText::new(format!("Masat ön muhasebe, sürüm {}", env!("CARGO_PKG_VERSION"))).family(kalin()));
+            ui.label(RichText::new("Çevrimdışı çalışır; verileriniz yalnızca bu bilgisayarda tutulur. Üretilen PDF faturalar bilgi amaçlıdır, e-Fatura / e-Arşiv yerine geçmez.").color(palet().soluk));
+            ui.label(RichText::new("Telif hakkı © 2026 dinler03. Bu program özgür yazılımdır; GNU Genel Kamu Lisansı (GPL) sürüm 3 veya sonraki bir sürümü koşullarıyla dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.").small().color(palet().soluk));
+            ui.horizontal(|ui| {
+                if ui.button("Lisans (GPL)").clicked() { islem = 7; }
+                if ui.button("Üçüncü taraf lisansları").clicked() { islem = 8; }
+            });
 
             let ui = &mut c[1];
             alt_baslik(ui, "Genel ayarlar");
@@ -123,11 +148,6 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             }
             alt_baslik(ui, "Veri konumu");
             ui.label(RichText::new(app.yol.display().to_string()).color(palet().soluk).small());
-            ui.add_space(14.0);
-            alt_baslik(ui, "Hakkında");
-            ui.label(RichText::new(format!("Masat ön muhasebe, sürüm {}", env!("CARGO_PKG_VERSION"))).family(kalin()));
-            ui.label(RichText::new("Çevrimdışı çalışır; verileriniz yalnızca bu bilgisayarda tutulur. Üretilen PDF faturalar bilgi amaçlıdır, e-Fatura / e-Arşiv yerine geçmez.").color(palet().soluk));
-            ui.label(RichText::new("Telif hakkı © 2026 dinler03. Bu program özgür yazılımdır; GNU Genel Kamu Lisansı (GPL) sürüm 3 veya sonraki bir sürümü koşullarıyla dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.").small().color(palet().soluk));
         });
     });
     match islem {
@@ -158,6 +178,8 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             );
         }
         5 => app.tema_sec(koyu_tema),
+        7 => lisans_ac(app, "LISANS.txt", LISANS),
+        8 => lisans_ac(app, "UCUNCU-TARAF-LISANSLAR.txt", UCUNCU_TARAF),
         #[cfg(target_os = "linux")]
         6 => match menuye_ekle(crate::IKON) {
             Ok(_) => app.bilgi("Masat uygulama menüsüne eklendi."),

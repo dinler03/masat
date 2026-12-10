@@ -164,3 +164,5 @@ Telif hakkı © 2026 dinler03
 Bu program özgür yazılımdır: Free Software Foundation tarafından yayımlanan **GNU Genel Kamu Lisansı (GPL) sürüm 3** veya (tercihinize göre) sonraki herhangi bir sürümünün koşulları altında dağıtabilir ve/veya değiştirebilirsiniz. Program faydalı olacağı umuduyla, ancak **hiçbir garanti olmaksızın** dağıtılmaktadır. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.
 
 Arayüzde kullanılan Open Sans yazı tipi Apache Lisansı 2.0 ile dağıtılır ([lisans metni](assets/yazi/LICENSE-OpenSans.txt)).
+
+Programın içindeki diğer açık kaynak yazılımların ve yazı tiplerinin listesi ile lisans metinleri [UCUNCU-TARAF-LISANSLAR.md](UCUNCU-TARAF-LISANSLAR.md) dosyasındadır. Bütün lisans metinleri programda **Ayarlar → Hakkında** bölümünden de açılır.

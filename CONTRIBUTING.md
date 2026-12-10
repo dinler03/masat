@@ -61,3 +61,9 @@ Kaynak kodun düzeni için README'deki [Kaynaktan derleme](README.md#kaynaktan-d
 ## Lisans
 
 Gönderdiğiniz katkılar, projenin lisansı olan [GNU GPL sürüm 3 veya sonrası](LICENSE) altında yayımlanır.
+
+Bağımlılık ekler veya güncellerseniz üçüncü taraf lisans listesini yenileyin:
+
+```bash
+python3 araclar/lisanslar.py
+```

@@ -4,6 +4,11 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+## [1.2.1] - 2026-12-10
+
+### Eklendi
+- Programın içindeki açık kaynak yazılımların ve yazı tiplerinin lisans metinleri (`UCUNCU-TARAF-LISANSLAR.md`). GPL metniyle birlikte Ayarlar → Hakkında bölümünden açılır.
+
 ## [1.2.0] - 2026-12-10
 
 ### Eklendi
@@ -85,7 +90,8 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.2.0...HEAD
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/dinler03/masat/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/dinler03/masat/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/dinler03/masat/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/dinler03/masat/releases/tag/v1.0.0
