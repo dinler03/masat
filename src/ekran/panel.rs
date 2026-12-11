@@ -123,6 +123,9 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 .collect(),
         )
     };
+    // Vade takibi kapalıyken listeler bakiyedir: alacaklar yeşil, borçlar kırmızı.
+    let alacak_rengi = |_: usize, j: usize, _: &str| (!vt && j == 2).then(|| palet().yesil);
+    let borc_rengi = |_: usize, j: usize, _: &str| (!vt && j == 2).then(|| palet().kirmizi);
     let (ta, tv) = liste(true);
     let (oa, ov) = liste(false);
     let azalan: Vec<&crate::db::Urun> = v
@@ -177,7 +180,18 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 })
                 .color(palet().soluk),
             );
-        } else if tablo(&mut c[0], "p_ths", &kol("Müşteri"), &ta, &tv, None, 190.0).is_some() {
+        } else if tablo_renkli(
+            &mut c[0],
+            "p_ths",
+            &kol("Müşteri"),
+            &ta,
+            &tv,
+            None,
+            190.0,
+            &alacak_rengi,
+        )
+        .is_some()
+        {
             git = Some(Ekran::Cari);
         }
         c[0].add_space(8.0);
@@ -220,7 +234,18 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 })
                 .color(palet().soluk),
             );
-        } else if tablo(&mut c[1], "p_tdy", &kol("Tedarikçi"), &oa, &ov, None, 190.0).is_some() {
+        } else if tablo_renkli(
+            &mut c[1],
+            "p_tdy",
+            &kol("Tedarikçi"),
+            &oa,
+            &ov,
+            None,
+            190.0,
+            &borc_rengi,
+        )
+        .is_some()
+        {
             git = Some(Ekran::Cari);
         }
         c[1].add_space(8.0);

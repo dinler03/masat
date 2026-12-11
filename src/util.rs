@@ -46,7 +46,19 @@ pub fn sayi(s: &str) -> Option<f64> {
     if s.is_empty() {
         return Some(0.0);
     }
-    let t = if s.contains(',') {
+    // Virgül varsa ondalık işaretidir, noktalar binlik ayırıcıdır. Virgül yoksa nokta yalnızca
+    // binlik düzeninde ("1.250", "12.500.000") binlik sayılır; "12.5" gibi yazımlar ondalıktır.
+    let rakam = s.strip_prefix('-').unwrap_or(s);
+    let binlik = rakam.split('.').count() > 1
+        && rakam.split('.').enumerate().all(|(i, p)| {
+            p.chars().all(|c| c.is_ascii_digit())
+                && if i == 0 {
+                    (1..=3).contains(&p.len())
+                } else {
+                    p.len() == 3
+                }
+        });
+    let t = if s.contains(',') || binlik {
         s.replace('.', "").replace(',', ".")
     } else {
         s.to_string()
@@ -55,13 +67,240 @@ pub fn sayi(s: &str) -> Option<f64> {
         .ok()
         .filter(|x| x.is_finite() && x.abs() <= 1e12)
 }
-/// Sayı alanına geri yazmak için (0 -> boş).
+/// Sayı alanına geri yazmak için (0 -> boş). Alanlardaki yazım biçimiyle aynıdır: "12.500,5".
 pub fn alan(x: f64) -> String {
-    if x == 0.0 {
-        String::new()
-    } else {
-        tr(x, 3).replace('.', "")
+    if x == 0.0 { String::new() } else { tr(x, 3) }
+}
+
+/// Alanda bir metin değişikliği: eski metin, yeni metin, imlecin önündeki karakter sayısı (yeni metinde).
+/// Biçimlendiriciler yeni metni ve imlecin yeni yerini döndürür.
+pub type Bicim = fn(&str, &str, usize) -> (String, usize);
+
+/// İki metnin farkı: ortak baştan ve sondan sonra kalan, yeni metne eklenmiş parça (karakter aralığı).
+fn eklenen(eski: &str, yeni: &str) -> (usize, usize) {
+    let (e, y): (Vec<char>, Vec<char>) = (eski.chars().collect(), yeni.chars().collect());
+    let bas = e.iter().zip(&y).take_while(|(a, b)| a == b).count();
+    let son = e[bas..]
+        .iter()
+        .rev()
+        .zip(y[bas..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    (bas, y.len() - son)
+}
+/// İmlecin yerini korur: önündeki "anlamlı" karakter sayısı biçimlendirmeden sonra da aynı kalır.
+fn imlec(ham: &[char], k: usize, sonuc: &str, anlamli: impl Fn(char) -> bool) -> usize {
+    let n = ham[..k.min(ham.len())]
+        .iter()
+        .filter(|c| anlamli(**c))
+        .count();
+    if n == 0 {
+        return 0;
     }
+    let mut say = 0;
+    for (i, c) in sonuc.chars().enumerate() {
+        if anlamli(c) {
+            say += 1;
+            if say == n {
+                return i + 1;
+            }
+        }
+    }
+    sonuc.chars().count()
+}
+/// Sayı yazılırken: binlik noktaları kendiliğinden eklenir, yazılan nokta virgüle (ondalık) çevrilir,
+/// ondalık basamak sayısı sınırlanır. Harf gibi sayı dışı karakterler alınmaz.
+fn sayi_bicimi(eski: &str, yeni: &str, mut k: usize, ondalik: usize) -> (String, usize) {
+    let mut ham: Vec<char> = yeni.chars().collect();
+    let (a, b) = eklenen(eski, yeni);
+    let parca: String = ham[a..b].iter().collect();
+    // Tek nokta yazıldıysa (veya "12.5" yapıştırıldıysa) ondalıktır; virgüllü yapıştırmada noktalar binliktir.
+    // Tek nokta yazıldıysa ondalıktır. Yapıştırmada yalnızca binlik düzenindeki nokta ("12.500") binlik sayılır.
+    let binlik = parca
+        .split_once('.')
+        .is_some_and(|(_, son)| son.len() == 3 && son.chars().all(|c| c.is_ascii_digit()));
+    if !parca.contains(',') && parca.matches('.').count() == 1 && !binlik {
+        let i = a + parca
+            .find('.')
+            .map(|i| parca[..i].chars().count())
+            .unwrap_or(0);
+        ham[i] = ',';
+    }
+    // Binlik noktası silindiyse (geri gelecekti) önündeki rakam silinir.
+    let e: Vec<char> = eski.chars().collect();
+    let silinen_nokta =
+        a == b && e.len() == ham.len() + 1 && e.get(a) == Some(&'.') && !e[..a].contains(&',');
+    if silinen_nokta && a > 0 && ham[a - 1].is_ascii_digit() {
+        ham.remove(a - 1);
+        k = k.saturating_sub(1);
+    }
+    let mut eksi = false;
+    let mut tam = String::new();
+    let mut kesir: Option<String> = None;
+    let mut tutulan = vec![false; ham.len()];
+    for (i, c) in ham.iter().enumerate() {
+        let kesirde = kesir.is_some();
+        match (c, &mut kesir) {
+            ('-', _) if tam.is_empty() && !kesirde && !eksi => eksi = true,
+            (',', None) if ondalik > 0 => kesir = Some(String::new()),
+            (d, None) if d.is_ascii_digit() => tam.push(*d),
+            (d, Some(k)) if d.is_ascii_digit() && k.len() < ondalik => k.push(*d),
+            _ => continue,
+        }
+        tutulan[i] = true;
+    }
+    // Baştaki sıfırlar atılır ("007" -> "7"), "0,5" korunur.
+    let tam_sade = tam.trim_start_matches('0');
+    let tam = if tam_sade.is_empty() && !tam.is_empty() {
+        "0"
+    } else {
+        tam_sade
+    };
+    let mut o = String::new();
+    if eksi {
+        o.push('-');
+    }
+    for (i, c) in tam.chars().enumerate() {
+        if i > 0 && (tam.len() - i) % 3 == 0 {
+            o.push('.');
+        }
+        o.push(c);
+    }
+    // ",5" yazılınca başa eklenen sıfır kullanıcının yazdığı bir karakter değildir; imleç hesabında sayılmaz.
+    let sifir = kesir.is_some() && tam.is_empty();
+    let govde = o.chars().count();
+    if let Some(k) = kesir {
+        o.push_str(if sifir { "0," } else { "," });
+        o.push_str(&k);
+    }
+    let ham: Vec<char> = ham
+        .iter()
+        .zip(&tutulan)
+        .map(|(c, t)| if *t { *c } else { ' ' })
+        .collect();
+    let anlamli = |c: char| c.is_ascii_digit() || c == ',' || c == '-';
+    let yer = if sifir {
+        let y = imlec(&ham, k, &o.replacen("0,", ",", 1), anlamli);
+        if y > govde { y + 1 } else { y }
+    } else {
+        imlec(&ham, k, &o, anlamli)
+    };
+    (o, yer)
+}
+pub fn para_bicimi(eski: &str, yeni: &str, k: usize) -> (String, usize) {
+    sayi_bicimi(eski, yeni, k, 2)
+}
+pub fn miktar_bicimi(eski: &str, yeni: &str, k: usize) -> (String, usize) {
+    sayi_bicimi(eski, yeni, k, 3)
+}
+/// Gün sayısı, VKN gibi yalnızca rakamdan oluşan alanlar.
+pub fn rakam_bicimi(_eski: &str, yeni: &str, k: usize) -> (String, usize) {
+    let ham: Vec<char> = yeni.chars().collect();
+    let o: String = ham.iter().filter(|c| c.is_ascii_digit()).take(11).collect();
+    let yer = imlec(&ham, k, &o, |c| c.is_ascii_digit());
+    (o, yer)
+}
+/// Tarih yazılırken: "11122026" -> "11.12.2026". Nokta, sonraki rakam gelince eklenir (silinebilsin diye);
+/// "1.5." gibi tek haneli gün ve ay başına sıfır alır. "2026-12-11" yapıştırılırsa çevrilir.
+pub fn tarih_bicimi(_eski: &str, yeni: &str, k: usize) -> (String, usize) {
+    let ham: Vec<char> = yeni.trim().chars().collect();
+    let duz: String = ham.iter().collect();
+    if let Some(t) = iso(&duz)
+        .filter(|_| duz.len() == 10 && duz.chars().nth(4).is_some_and(|c| !c.is_ascii_digit()))
+    {
+        let o = tarih(&t);
+        return (o.clone(), o.chars().count());
+    }
+    let mut p = [String::new(), String::new(), String::new()];
+    let mut i = 0;
+    for c in &ham {
+        if c.is_ascii_digit() {
+            if i < 2 && p[i].len() == 2 {
+                i += 1;
+            }
+            if p[i].len() < if i == 2 { 4 } else { 2 } {
+                p[i].push(*c);
+            }
+        } else if matches!(c, '.' | '/' | '-' | ',' | ' ') && i < 2 && !p[i].is_empty() {
+            if p[i].len() == 1 {
+                p[i].insert(0, '0');
+            }
+            i += 1;
+        }
+    }
+    let mut o = p[0].clone();
+    for parca in &p[1..=i] {
+        o.push('.');
+        o.push_str(parca);
+    }
+    // Sona yazılıyorsa imleç sonda kalır (başa eklenen sıfır rakam sayımını kaydırmasın).
+    let yer = if k >= ham.len() {
+        o.chars().count()
+    } else {
+        imlec(&ham, k, &o, |c| c.is_ascii_digit())
+    };
+    // İmleç bir ayırıcının hemen önündeyse (yeni eklenmiş nokta) ayırıcının arkasına geçer.
+    let yer = if o.chars().nth(yer) == Some('.') && yer + 1 == o.chars().count() {
+        yer + 1
+    } else {
+        yer
+    };
+    (o, yer)
+}
+/// Alandan çıkılınca: iki haneli yıl tamamlanır ("11.12.26" -> "11.12.2026").
+pub fn tarih_tamamla(s: &str) -> Option<String> {
+    let p: Vec<&str> = s.split('.').collect();
+    (p.len() == 3 && p[2].len() == 2 && p[2].chars().all(|c| c.is_ascii_digit()))
+        .then(|| format!("{}.{}.20{}", p[0], p[1], p[2]))
+}
+/// IBAN: büyük harf, dörderli gruplar ("TR00 0001 ..."); en fazla 34 karakter.
+pub fn iban_bicimi(_eski: &str, yeni: &str, k: usize) -> (String, usize) {
+    let ham: Vec<char> = yeni.chars().collect();
+    let duz: Vec<char> = ham
+        .iter()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .flat_map(|c| c.to_uppercase())
+        .take(34)
+        .collect();
+    let o: String = duz
+        .chunks(4)
+        .map(|g| g.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let yer = imlec(&ham, k, &o, |c| c.is_ascii_alphanumeric());
+    (o, yer)
+}
+/// Telefon: rakamlar "0532 100 00 00" düzeninde gruplanır. "+" ile başlayan numaralara dokunulmaz.
+pub fn telefon_bicimi(_eski: &str, yeni: &str, k: usize) -> (String, usize) {
+    let ham: Vec<char> = yeni.chars().collect();
+    if yeni.trim_start().starts_with('+') || ham.iter().any(|c| !c.is_ascii_digit() && *c != ' ') {
+        return (yeni.to_string(), k);
+    }
+    let r: Vec<char> = ham
+        .iter()
+        .filter(|c| c.is_ascii_digit())
+        .copied()
+        .take(11)
+        .collect();
+    let gruplar: &[usize] = if r.first() == Some(&'0') {
+        &[4, 3, 2, 2]
+    } else {
+        &[3, 3, 2, 2]
+    };
+    let mut o = String::new();
+    let mut i = 0;
+    for g in gruplar {
+        if i >= r.len() {
+            break;
+        }
+        if !o.is_empty() {
+            o.push(' ');
+        }
+        o.extend(&r[i..(i + g).min(r.len())]);
+        i += g;
+    }
+    let yer = imlec(&ham, k, &o, |c| c.is_ascii_digit());
+    (o, yer)
 }
 
 fn civil(z: i64) -> (i64, i64, i64) {

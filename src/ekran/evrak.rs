@@ -424,7 +424,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                     },
                 );
                 satir(ui, "Tutar (TL)", |ui| {
-                    metin(ui, &mut f.tutar, 140.0, "0,00");
+                    para_alani(ui, &mut f.tutar, 140.0, "0,00");
                 });
                 satir(
                     ui,
@@ -434,11 +434,11 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                         "Verildiği tarih"
                     },
                     |ui| {
-                        metin(ui, &mut f.tarih, 110.0, "GG.AA.YYYY");
+                        tarih_alani(ui, &mut f.tarih, 110.0);
                     },
                 );
                 satir(ui, "Vade", |ui| {
-                    metin(ui, &mut f.vade, 110.0, "GG.AA.YYYY");
+                    tarih_alani(ui, &mut f.vade, 110.0);
                 });
                 satir(ui, "Açıklama", |ui| {
                     metin(ui, &mut f.aciklama, 280.0, "İsteğe bağlı");
@@ -551,7 +551,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                         });
                     }
                     satir(ui, "Tarih", |ui| {
-                        metin(ui, &mut x.tarih, 110.0, "GG.AA.YYYY");
+                        tarih_alani(ui, &mut x.tarih, 110.0);
                     });
                 });
                 if x.durum == "Karşılıksız" || x.durum == "İade edildi" {

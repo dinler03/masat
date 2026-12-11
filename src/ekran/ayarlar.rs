@@ -70,12 +70,12 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             let f = &mut app.ayar.f;
             form_izgara(ui, "firma", |ui| {
                 satir(ui, "Unvan", |ui| { metin(ui, &mut f.unvan, 320.0, "Örnek Et Ürünleri Ltd. Şti."); });
-                satir(ui, "VKN / TCKN", |ui| { metin(ui, &mut f.vkn, 160.0, ""); });
+                satir(ui, "VKN / TCKN", |ui| { bicimli(ui, &mut f.vkn, 160.0, "", rakam_bicimi); });
                 satir(ui, "Vergi dairesi", |ui| { metin(ui, &mut f.vd, 220.0, ""); });
                 satir(ui, "Adres", |ui| { ui.add(egui::TextEdit::multiline(&mut f.adres).desired_width(320.0).desired_rows(2)); });
-                satir(ui, "Telefon", |ui| { metin(ui, &mut f.tel, 180.0, ""); });
+                satir(ui, "Telefon", |ui| { bicimli(ui, &mut f.tel, 180.0, "0232 000 00 00", telefon_bicimi); });
                 satir(ui, "E-posta", |ui| { metin(ui, &mut f.eposta, 240.0, ""); });
-                satir(ui, "IBAN", |ui| { metin(ui, &mut f.iban, 280.0, "Faturanın altında yazar"); });
+                satir(ui, "IBAN", |ui| { bicimli(ui, &mut f.iban, 280.0, "Faturanın altında yazar", iban_bicimi); });
                 satir(ui, "Logo (JPEG)", |ui| {
                     ui.vertical(|ui| {
                         metin(ui, &mut f.logo, 320.0, "Dosyanın tam yolu, örn. /home/ad/logo.jpg");

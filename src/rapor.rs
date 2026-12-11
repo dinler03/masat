@@ -15,6 +15,8 @@ pub struct Rapor {
     pub vurgu: Vec<u8>,
     pub ozet: Vec<(String, String)>,
     pub yatay: bool,
+    /// Cari ekstresinin son bakiyesi (+ cari bize borçlu). Varsa ekranda bakiyeler renklenir.
+    pub bakiye: Option<f64>,
 }
 impl Rapor {
     /// Ekranda yer açmak için adı verilen sütunları kaldırır (PDF'te tam hali kullanılır).
@@ -203,6 +205,7 @@ pub fn cari_ekstre(v: &Veri, cid: i64, bas: &str, bit: &str, kalemler: bool) -> 
             }
         ),
     );
+    r.bakiye = Some(b);
     r
 }
 

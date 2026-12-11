@@ -4,6 +4,14 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+### Eklendi
+- Alanlar yazarken kendiliğinden biçimlenir: tutar ve miktarda binlik nokta (`10000` → `10.000`; yazılan nokta ondalık virgüle çevrilir), tarihte noktalar (`11122026` → `11.12.2026`, `1.5.26` → `01.05.2026`), IBAN dörderli gruplar ve büyük harf, telefon `0532 100 00 00` düzeni; VKN ve gün alanları yalnızca rakam alır.
+- Cari bakiyeleri renkli: alacaklıysak (cari bize borçlu) yeşil, borçluysak kırmızı. Cari listesinde, cari kartında, cari ekstresinde, fatura ve tahsilat/ödeme ekranında, vade takibi kapalıyken ana paneldeki bakiye listelerinde.
+
+### Değişti
+- Cari listesinde vadesi geçen carinin bütün satırı yerine yalnızca "Vadesi geçen" tutarı kırmızı yazılır; bakiye kendi rengini alır.
+- `1.250` gibi binlik düzenindeki sayılar bin iki yüz elli olarak okunur (eskiden 1,25 okunuyordu); `12.5` hâlâ on iki buçuktur.
+
 ## [1.2.1] - 2026-12-10
 
 ### Eklendi

@@ -221,6 +221,15 @@ fn yardimcilar() {
         assert_eq!(sayi(g), None, "{g}");
     }
     assert_eq!(sayi("1.234,5"), Some(1234.5));
+    // Binlik düzenindeki nokta binliktir (alanlar artık böyle yazıyor); diğerleri ondalık.
+    assert_eq!(sayi("1.250"), Some(1250.0));
+    assert_eq!(sayi("12.500.000"), Some(12_500_000.0));
+    assert_eq!(sayi("-1.250"), Some(-1250.0));
+    assert_eq!(sayi("12.5"), Some(12.5));
+    assert_eq!(sayi("1.2500"), Some(1.25));
+    for x in [1250.0, 0.5, 12500.75, 1234567.125, -40.0] {
+        assert_eq!(sayi(&alan(x)), Some(x), "{}", alan(x));
+    }
     assert_eq!(buyuk("Satış iadesi"), "SATIŞ İADESİ");
     assert_eq!(kucuk("IŞIK İLK"), "ışık ilk");
     assert_eq!(Veri::default().sonraki_no(Tur::Satis), "STF-0001");
@@ -649,4 +658,156 @@ fn lisans_listesi_guncel() {
         }
     }
     assert!(n > 200, "{n}");
+}
+
+/// Klavyeden tek tek yazılmış gibi: her karakter imlecin yerine eklenir ve alan biçimlenir.
+fn yaz(f: Bicim, bas: &str, imlec: usize, girdi: &str) -> (String, usize) {
+    let (mut s, mut k) = (bas.to_string(), imlec);
+    for c in girdi.chars() {
+        let eski = s.clone();
+        let mut v: Vec<char> = s.chars().collect();
+        if c == '\u{8}' {
+            if k == 0 {
+                continue;
+            }
+            v.remove(k - 1);
+            k -= 1;
+        } else {
+            v.insert(k, c);
+            k += 1;
+        }
+        (s, k) = f(&eski, &v.iter().collect::<String>(), k);
+    }
+    (s, k)
+}
+
+#[test]
+fn yazarken_bicimlenir() {
+    let sil = '\u{8}';
+    assert_eq!(yaz(para_bicimi, "", 0, "10000").0, "10.000");
+    assert_eq!(yaz(para_bicimi, "", 0, "1234567,891").0, "1.234.567,89");
+    assert_eq!(
+        yaz(para_bicimi, "", 0, "1500.5").0,
+        "1.500,5",
+        "nokta ondalık sayılır"
+    );
+    assert_eq!(yaz(para_bicimi, "", 0, "12a3").0, "123");
+    assert_eq!(yaz(para_bicimi, "", 0, ",5").0, "0,5");
+    assert_eq!(yaz(para_bicimi, "", 0, "-250").0, "-250");
+    assert_eq!(yaz(miktar_bicimi, "", 0, "12,3456").0, "12,345");
+    // Ortaya yazma ve silme: imleç rakamların arasında kalır.
+    assert_eq!(yaz(para_bicimi, "10.000", 1, "5"), ("150.000".into(), 2));
+    assert_eq!(yaz(para_bicimi, "10.000", 6, &sil.to_string()).0, "1.000");
+    assert_eq!(
+        yaz(para_bicimi, "12.345", 3, &sil.to_string()),
+        ("1.345".into(), 1),
+        "noktayı silmek önündeki rakamı siler"
+    );
+    assert_eq!(para_bicimi("", "1500.5", 6).0, "1.500,5");
+    // Yapıştırma: Türkçe yazım olduğu gibi okunur.
+    assert_eq!(para_bicimi("", "12.500,75", 9).0, "12.500,75");
+    assert_eq!(para_bicimi("", "12.500.000", 10).0, "12.500.000");
+    assert_eq!(sayi(&yaz(para_bicimi, "", 0, "10000").0), Some(10000.0));
+
+    assert_eq!(yaz(tarih_bicimi, "", 0, "11122026").0, "11.12.2026");
+    assert_eq!(yaz(tarih_bicimi, "", 0, "1.5.2026").0, "01.05.2026");
+    assert_eq!(
+        yaz(tarih_bicimi, "", 0, "11"),
+        ("11".into(), 2),
+        "nokta sonraki rakamla gelir"
+    );
+    assert_eq!(yaz(tarih_bicimi, "", 0, "111"), ("11.1".into(), 4));
+    assert_eq!(yaz(tarih_bicimi, "", 0, "1112202699").0, "11.12.2026");
+    assert_eq!(
+        yaz(
+            tarih_bicimi,
+            "11.12.2026",
+            10,
+            &format!("{sil}{sil}{sil}{sil}{sil}")
+        )
+        .0,
+        "11.12"
+    );
+    assert_eq!(tarih_bicimi("", "2026-12-11", 10).0, "11.12.2026");
+    assert_eq!(tarih_tamamla("11.12.26").as_deref(), Some("11.12.2026"));
+    assert_eq!(
+        iso(&yaz(tarih_bicimi, "", 0, "11122026").0).unwrap(),
+        "2026-12-11"
+    );
+
+    assert_eq!(
+        yaz(iban_bicimi, "", 0, "tr330006100519786457841326").0,
+        "TR33 0006 1005 1978 6457 8413 26"
+    );
+    assert_eq!(
+        yaz(telefon_bicimi, "", 0, "05321000000").0,
+        "0532 100 00 00"
+    );
+    assert_eq!(yaz(telefon_bicimi, "", 0, "2320000000").0, "232 000 00 00");
+    assert_eq!(yaz(telefon_bicimi, "", 0, "+90 532").0, "+90 532");
+    assert_eq!(yaz(rakam_bicimi, "", 0, "30 gün").0, "30");
+}
+
+/// Gerçek alanda deneme: arayüz ekransız çalıştırılır, alana tuş tuş yazılır.
+fn alana_yaz(alan: fn(&mut egui::Ui, &mut String), olaylar: Vec<egui::Event>) -> String {
+    use eframe::egui;
+    let ctx = egui::Context::default();
+    let mut s = String::new();
+    let kare = |ev: Vec<egui::Event>, odak: bool, s: &mut String| {
+        let girdi = egui::RawInput {
+            events: ev,
+            ..Default::default()
+        };
+        let mut cikti = ctx.run_ui(girdi, |ui| {
+            let id = ui.next_auto_id();
+            alan(ui, s);
+            if odak {
+                ui.memory_mut(|m| m.request_focus(id));
+            }
+        });
+        cikti.textures_delta.clear();
+    };
+    kare(vec![], true, &mut s);
+    kare(vec![], false, &mut s);
+    for e in olaylar {
+        kare(vec![e], false, &mut s);
+    }
+    s
+}
+use eframe::egui;
+fn harfler(t: &str) -> Vec<egui::Event> {
+    t.chars()
+        .map(|c| egui::Event::Text(c.to_string()))
+        .collect()
+}
+fn tus(k: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key: k,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    }
+}
+
+#[test]
+fn alanlar_yazarken_bicimlenir() {
+    use crate::ekran::{para_alani, tarih_alani};
+    let para = |ui: &mut egui::Ui, s: &mut String| {
+        para_alani(ui, s, 120.0, "");
+    };
+    let tarih = |ui: &mut egui::Ui, s: &mut String| {
+        tarih_alani(ui, s, 110.0);
+    };
+    assert_eq!(alana_yaz(para, harfler("10000")), "10.000");
+    assert_eq!(alana_yaz(para, harfler("1250000,5")), "1.250.000,5");
+    assert_eq!(alana_yaz(tarih, harfler("11122026")), "11.12.2026");
+    // İmleç yerinde kalır: başa gidip 5 yazmak 510.000 yapar, sona gidip silmek son rakamı siler.
+    let mut e = harfler("10000");
+    e.push(tus(egui::Key::Home));
+    e.extend(harfler("5"));
+    assert_eq!(alana_yaz(para, e), "510.000");
+    let mut e = harfler("123456");
+    e.push(tus(egui::Key::Backspace));
+    assert_eq!(alana_yaz(para, e), "12.345");
 }

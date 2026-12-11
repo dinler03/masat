@@ -532,10 +532,10 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                         sec_metin(ui, "hf_tur", &mut f.tur, &HESAP_TURLERI, 140.0);
                     });
                     satir(ui, "IBAN", |ui| {
-                        metin(ui, &mut f.iban, 260.0, "TR00 0000 ...");
+                        bicimli(ui, &mut f.iban, 260.0, "TR00 0000 ...", iban_bicimi);
                     });
                     satir(ui, "Açılış bakiyesi", |ui| {
-                        metin(ui, &mut f.acilis, 120.0, "0,00");
+                        para_alani(ui, &mut f.acilis, 120.0, "0,00");
                     });
                 });
                 form_butonlari(ui, &mut kaydet)
@@ -596,11 +596,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                             ui.vertical(|ui| {
                                 ara_sec(ui, "ff_c", &mut f.cari, &cariler, None, 300.0);
                                 if let Some(b) = bakiye {
-                                    ui.label(
-                                        RichText::new(format!("Bakiye: {} TL", para(b)))
-                                            .color(palet().soluk)
-                                            .small(),
-                                    );
+                                    ui.label(bakiye_etiketi(b).small());
                                 }
                             });
                         },
@@ -618,10 +614,10 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                     );
                 }
                 satir(ui, "Tutar (TL)", |ui| {
-                    metin(ui, &mut f.tutar, 140.0, "0,00");
+                    para_alani(ui, &mut f.tutar, 140.0, "0,00");
                 });
                 satir(ui, "Tarih", |ui| {
-                    metin(ui, &mut f.tarih, 110.0, "GG.AA.YYYY");
+                    tarih_alani(ui, &mut f.tarih, 110.0);
                 });
                 satir(ui, "Açıklama", |ui| {
                     metin(
@@ -708,7 +704,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                         metin(ui, &mut f.aciklama, 280.0, "Aralık kirası");
                     });
                     satir(ui, "Tutar (KDV dahil)", |ui| {
-                        metin(ui, &mut f.tutar, 140.0, "0,00");
+                        para_alani(ui, &mut f.tutar, 140.0, "0,00");
                     });
                     satir(ui, "KDV oranı", |ui| {
                         ui.horizontal(|ui| {
@@ -721,7 +717,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                         ara_sec(ui, "gf_h", &mut f.hesap, &hesaplar, None, 240.0);
                     });
                     satir(ui, "Tarih", |ui| {
-                        metin(ui, &mut f.tarih, 110.0, "GG.AA.YYYY");
+                        tarih_alani(ui, &mut f.tarih, 110.0);
                     });
                 });
                 form_butonlari(ui, &mut kaydet)

@@ -402,7 +402,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
                     metin(ui, &mut e.no, 100.0, "");
                 });
                 alan(ui, "Tarih", &mut |ui| {
-                    metin(ui, &mut e.tarih, 104.0, "GG.AA.YYYY");
+                    tarih_alani(ui, &mut e.tarih, 104.0);
                 });
                 if v.ayar.vade_takibi {
                     // Gün seçiliyse hesaplanan vade tarihi başlığın yanında gösterilir (satır pencereye sığsın).
@@ -432,7 +432,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
                                     .response
                                     .on_hover_text("Yok: fatura tarihinde ödenir. Belirsiz: vade tarihi yoktur. Gün: fatura tarihinden kaç gün sonra ödeneceğini yazın.");
                                 if !pesin && e.vade_tip == VADE_GUN {
-                                    metin(ui, &mut e.vade_gun, 44.0, "30");
+                                    bicimli(ui, &mut e.vade_gun, 44.0, "30", rakam_bicimi);
                                     ui.label("gün");
                                 }
                             });
@@ -446,7 +446,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
                 if let Some(c) = e.cari.and_then(|c| v.cari(c)) {
                     let b = oz.bakiye(c.id);
                     ui.add_space(12.0);
-                    ui.label(RichText::new(format!("Bakiye: {} TL", para(b))).color(palet().soluk));
+                    ui.label(bakiye_etiketi(b));
                     if c.vade_gun > 0 && v.ayar.vade_takibi {
                         ui.label(RichText::new(format!("Cari vadesi: {} gün", c.vade_gun)).color(palet().soluk));
                     }
@@ -507,14 +507,14 @@ fn editor(app: &mut App, ui: &mut Ui) {
                         }
                         let u = s.urun.and_then(|u| v.urun(u));
                         ui.horizontal(|ui| {
-                            metin(ui, &mut s.miktar, 70.0, "");
+                            miktar_alani(ui, &mut s.miktar, 70.0, "");
                             ui.label(
                                 RichText::new(u.map(|u| u.birim.as_str()).unwrap_or(""))
                                     .color(palet().soluk),
                             );
                         });
-                        metin(ui, &mut s.fiyat, 90.0, "");
-                        metin(ui, &mut s.isk, 46.0, "");
+                        para_alani(ui, &mut s.fiyat, 90.0, "");
+                        para_alani(ui, &mut s.isk, 46.0, "");
                         egui::ComboBox::from_id_salt(("ed_kdv", i))
                             .selected_text(format!("%{}", tr(s.kdv, 3)))
                             .width(64.0)

@@ -37,6 +37,8 @@
 | **Raporlar** | Kâr/zarar, KDV, ürün ve cari bazında satış, alacak ve borç yaşlandırma, stok durumu, stok hareketleri, çek-senet listesi, giderler. Hepsi PDF ve Excel (CSV) |
 | **Ayarlar** | Firma bilgileri ve logo, aydınlık veya karanlık tema, vade takibini açma/kapatma, yedek alma ve geri yükleme |
 
+Tutar, miktar ve tarih alanları yazarken kendiliğinden biçimlenir (`10000` → `10.000`, `11122026` → `11.12.2026`). Cari bakiyeleri alacaklıysanız yeşil, borçluysanız kırmızı görünür.
+
 Sık yapılan işler klavyeyle de yapılabilir: listelerde ok tuşlarıyla gezinme, Enter ile açma, kısayol tuşlarıyla fatura, tahsilat ve ödeme.
 
 ## Ekran görüntüleri

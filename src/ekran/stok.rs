@@ -380,17 +380,17 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                         });
                     });
                     satir(ui, "Alış fiyatı (KDV hariç)", |ui| {
-                        metin(ui, &mut f.alis, 120.0, "0,00");
+                        para_alani(ui, &mut f.alis, 120.0, "0,00");
                     });
                     satir(ui, "Satış fiyatı (KDV hariç)", |ui| {
-                        metin(ui, &mut f.satis, 120.0, "0,00");
+                        para_alani(ui, &mut f.satis, 120.0, "0,00");
                     });
                     satir(ui, "Minimum stok", |ui| {
-                        metin(ui, &mut f.min, 120.0, "Uyarı sınırı");
+                        miktar_alani(ui, &mut f.min, 120.0, "Uyarı sınırı");
                     });
                     if f.id == 0 {
                         satir(ui, "Açılış stoğu", |ui| {
-                            metin(ui, &mut f.acilis, 120.0, "0");
+                            miktar_alani(ui, &mut f.acilis, 120.0, "0");
                         });
                     }
                 });
@@ -492,15 +492,15 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                         });
                     });
                     satir(ui, &format!("Miktar ({})", u.birim), |ui| {
-                        metin(ui, &mut f.miktar, 120.0, "");
+                        miktar_alani(ui, &mut f.miktar, 120.0, "");
                     });
                     if f.tur == 0 || f.tur == 3 {
                         satir(ui, "Birim maliyet", |ui| {
-                            metin(ui, &mut f.maliyet, 120.0, "");
+                            para_alani(ui, &mut f.maliyet, 120.0, "");
                         });
                     }
                     satir(ui, "Tarih", |ui| {
-                        metin(ui, &mut f.tarih, 110.0, "GG.AA.YYYY");
+                        tarih_alani(ui, &mut f.tarih, 110.0);
                     });
                     satir(ui, "Açıklama", |ui| {
                         metin(ui, &mut f.aciklama, 260.0, "Aralık sayımı");

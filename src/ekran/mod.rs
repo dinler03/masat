@@ -50,6 +50,7 @@ const fn r(x: u32) -> Color32 {
 const SERIT: Color32 = r(0x19C5BC);
 const SERIT_YAZI: Color32 = r(0x06213F);
 const SERIT_KIRMIZI: Color32 = r(0x7A0A10);
+const SERIT_YESIL: Color32 = r(0x064722);
 const SERIT_CIZGI: Color32 = r(0x139A97);
 static AYDINLIK: Palet = Palet {
     zemin: r(0xFFFFFF),
@@ -66,7 +67,7 @@ static AYDINLIK: Palet = Palet {
     birincil_yazi: r(0xFFFFFF),
     kirmizi: r(0xC81E1E),
     kirmizi_zemin: r(0xFFE6E4),
-    yesil: r(0x00695F),
+    yesil: r(0x136B33),
     yesil_zemin: r(0xD3F6F3),
     menu: r(0x1238B8),
     menu_uzeri: r(0x2C52D0),
@@ -89,7 +90,7 @@ static KARANLIK: Palet = Palet {
     birincil_yazi: r(0x2A0503),
     kirmizi: r(0xFF9A91),
     kirmizi_zemin: r(0x4A1426),
-    yesil: r(0x3FE0CF),
+    yesil: r(0x5BD98A),
     yesil_zemin: r(0x0B3F4A),
     menu: r(0x0F2C96),
     menu_uzeri: r(0x2445B8),
@@ -270,6 +271,8 @@ pub fn kartlar(ui: &mut Ui, k: &[(&str, String, Color32)]) {
             );
             let yazi = if *renk == palet().kirmizi {
                 SERIT_KIRMIZI
+            } else if *renk == palet().yesil {
+                SERIT_YESIL
             } else {
                 SERIT_YAZI
             };
@@ -333,7 +336,59 @@ pub fn tablo(
     secili: Option<usize>,
     yukseklik: f32,
 ) -> Option<usize> {
-    tablo_ic(ui, id, kol, satirlar, vurgu, secili, yukseklik, None).0
+    tablo_ic(ui, id, kol, satirlar, vurgu, secili, yukseklik, None, None).0
+}
+/// Hücre rengi: (satır, sütun, metin) -> renk. None: satırın kendi rengi.
+pub type HucreRengi<'a> = &'a dyn Fn(usize, usize, &str) -> Option<Color32>;
+/// `tablo` gibi, ama bazı hücreler kendi rengiyle yazılır (ör. bakiye sütunu).
+#[allow(clippy::too_many_arguments)]
+pub fn tablo_renkli(
+    ui: &mut Ui,
+    id: &str,
+    kol: &[(String, f64, char)],
+    satirlar: &[Vec<String>],
+    vurgu: &[u8],
+    secili: Option<usize>,
+    yukseklik: f32,
+    renk: HucreRengi,
+) -> Option<usize> {
+    tablo_ic(
+        ui,
+        id,
+        kol,
+        satirlar,
+        vurgu,
+        secili,
+        yukseklik,
+        None,
+        Some(renk),
+    )
+    .0
+}
+/// Cari bakiyesinin rengi: alacaklıysak (cari bize borçlu, +) yeşil, borçluysak (-) kırmızı.
+pub fn bakiye_rengi(b: f64) -> Color32 {
+    if b > 0.005 {
+        palet().yesil
+    } else if b < -0.005 {
+        palet().kirmizi
+    } else {
+        palet().ink
+    }
+}
+/// Tablodaki bakiye metninin rengi ("-73.964,00" kırmızı); sayı değilse None.
+pub fn bakiye_hucresi(s: &str) -> Option<Color32> {
+    sayi(s).filter(|_| !s.trim().is_empty()).map(bakiye_rengi)
+}
+/// Cari bakiyesi etiketi: "Alacağımız: 4.145,60 TL" / "Borcumuz: …", bakiye rengiyle.
+pub fn bakiye_etiketi(b: f64) -> RichText {
+    let ad = if b > 0.005 {
+        "Alacağımız"
+    } else if b < -0.005 {
+        "Borcumuz"
+    } else {
+        "Bakiye"
+    };
+    RichText::new(format!("{ad}: {} TL", para(b.abs()))).color(bakiye_rengi(b))
 }
 /// (tıklanan satır, çift tıklandı mı)
 #[allow(clippy::too_many_arguments)]
@@ -346,6 +401,7 @@ fn tablo_ic(
     secili: Option<usize>,
     yukseklik: f32,
     kaydir: Option<usize>,
+    hucre_rengi: Option<HucreRengi>,
 ) -> (Option<usize>, bool) {
     let top: f64 = kol.iter().map(|k| k.1).sum::<f64>().max(1.0);
     let gnis = (ui.available_width() - 12.0).max(200.0) as f64;
@@ -428,7 +484,8 @@ fn tablo_ic(
                             }
                         }
                     } else {
-                        hucre(ui, s, k.2, RichText::new(s).color(renk).size(14.0));
+                        let r = hucre_rengi.and_then(|f| f(i, j, s)).unwrap_or(renk);
+                        hucre(ui, s, k.2, RichText::new(s).color(r).size(14.0));
                     }
                 });
             }
@@ -474,6 +531,29 @@ pub fn liste(
     vurgu: &[u8],
     secili: Option<usize>,
     yukseklik: f32,
+) -> Secim {
+    liste_renkli(
+        ui,
+        id,
+        kol,
+        satirlar,
+        vurgu,
+        secili,
+        yukseklik,
+        &|_, _, _| None,
+    )
+}
+/// `liste` gibi, ama bazı hücreler kendi rengiyle yazılır.
+#[allow(clippy::too_many_arguments)]
+pub fn liste_renkli(
+    ui: &mut Ui,
+    id: &str,
+    kol: &[(String, f64, char)],
+    satirlar: &[Vec<String>],
+    vurgu: &[u8],
+    secili: Option<usize>,
+    yukseklik: f32,
+    renk: HucreRengi,
 ) -> Secim {
     let n = satirlar.len();
     let mut s = Secim::default();
@@ -523,6 +603,7 @@ pub fn liste(
         s.tik.or(secili),
         yukseklik,
         kaydir,
+        Some(renk),
     );
     if tik.is_some() {
         s.tik = tik;
@@ -620,7 +701,27 @@ pub fn rapor_goster(ui: &mut Ui, id: &str, r: &Rapor, yukseklik: f32) -> Option<
     };
     let bos_h = if r.satirlar.is_empty() { 26.0 } else { 0.0 };
     let tablo_h = (yukseklik - ozet_h - bos_h - 34.0).max(60.0);
-    let t = tablo(ui, id, &r.kolonlar, &r.satirlar, &r.vurgu, None, tablo_h);
+    // Cari ekstresi: "Bakiye" sütunu ve son özet satırı bakiyenin işaretine göre renklenir.
+    let bakiye_sutunu = r
+        .bakiye
+        .and_then(|_| r.kolonlar.iter().position(|k| k.0 == "Bakiye"));
+    let renk = |_: usize, j: usize, s: &str| {
+        if Some(j) == bakiye_sutunu {
+            bakiye_hucresi(s)
+        } else {
+            None
+        }
+    };
+    let t = tablo_renkli(
+        ui,
+        id,
+        &r.kolonlar,
+        &r.satirlar,
+        &r.vurgu,
+        None,
+        tablo_h,
+        &renk,
+    );
     if r.satirlar.is_empty() {
         ui.label(RichText::new("Bu aralıkta kayıt yok.").color(palet().soluk));
     }
@@ -638,10 +739,13 @@ pub fn rapor_goster(ui: &mut Ui, id: &str, r: &Rapor, yukseklik: f32) -> Option<
                             .color(if son { palet().ink } else { palet().soluk })
                             .family(kalin()),
                     );
-                    ui.label(if son {
-                        RichText::new(b).family(kalin()).size(17.0)
-                    } else {
-                        RichText::new(b)
+                    ui.label(match (son, r.bakiye) {
+                        (true, Some(x)) => RichText::new(b)
+                            .family(kalin())
+                            .size(17.0)
+                            .color(bakiye_rengi(x)),
+                        (true, None) => RichText::new(b).family(kalin()).size(17.0),
+                        _ => RichText::new(b),
                     });
                     ui.end_row();
                 }
@@ -726,6 +830,47 @@ pub fn sec_metin(
             }
         });
 }
+/// Yazarken kendiliğinden biçimlenen alan (para, miktar, tarih, IBAN, telefon). İmleç yerinde kalır.
+pub fn bicimli(ui: &mut Ui, s: &mut String, w: f32, ipucu: &str, f: Bicim) -> egui::Response {
+    let eski = s.clone();
+    let out = egui::TextEdit::singleline(s)
+        .desired_width(w)
+        .hint_text(ipucu)
+        .show(ui);
+    let r = out.response.response;
+    if r.changed() {
+        let k = out
+            .cursor_range
+            .map(|c| usize::from(c.primary.index))
+            .unwrap_or(s.chars().count());
+        let (yeni, yer) = f(&eski, s, k);
+        if yeni != *s {
+            *s = yeni;
+            let mut st = out.state;
+            st.cursor.set_char_range(Some(egui::text::CCursorRange::one(
+                egui::text::CCursor::new(yer),
+            )));
+            st.store(ui.ctx(), r.id);
+            ui.ctx().request_repaint();
+        }
+    }
+    r
+}
+pub fn para_alani(ui: &mut Ui, s: &mut String, w: f32, ipucu: &str) -> egui::Response {
+    bicimli(ui, s, w, ipucu, para_bicimi)
+}
+pub fn miktar_alani(ui: &mut Ui, s: &mut String, w: f32, ipucu: &str) -> egui::Response {
+    bicimli(ui, s, w, ipucu, miktar_bicimi)
+}
+pub fn tarih_alani(ui: &mut Ui, s: &mut String, w: f32) -> egui::Response {
+    let r = bicimli(ui, s, w, "GG.AA.YYYY", tarih_bicimi);
+    if r.lost_focus() {
+        if let Some(t) = tarih_tamamla(s) {
+            *s = t;
+        }
+    }
+    r
+}
 pub fn metin(ui: &mut Ui, s: &mut String, w: f32, ipucu: &str) -> egui::Response {
     ui.add(
         egui::TextEdit::singleline(s)
@@ -752,9 +897,9 @@ pub fn tarih_araligi(ui: &mut Ui, bas: &mut String, bit: &mut String) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.label(RichText::new("Tarih").color(palet().soluk));
-        metin(ui, bas, 104.0, "GG.AA.YYYY");
+        tarih_alani(ui, bas, 104.0);
         ui.label("–");
-        metin(ui, bit, 104.0, "GG.AA.YYYY");
+        tarih_alani(ui, bit, 104.0);
         ui.spacing_mut().button_padding.x = 7.0;
         let b = bugun();
         let (y, m) = (&b[0..4], &b[5..7]);

@@ -113,10 +113,13 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             ]
         })
         .collect();
-    let vurgu: Vec<u8> = cl
-        .iter()
-        .map(|c| if gecikmis.contains_key(&c.id) { 1 } else { 0 })
-        .collect();
+    // Satırlar renklenmez; bakiye işaretine göre (alacak yeşil, borç kırmızı), vadesi geçen tutar kırmızı yazılır.
+    let vurgu: Vec<u8> = vec![0; cl.len()];
+    let renk = |_: usize, j: usize, s: &str| match j {
+        2 => bakiye_hucresi(s),
+        3 if !s.is_empty() => Some(palet().kirmizi),
+        _ => None,
+    };
     let secili_i = cl.iter().position(|c| Some(c.id) == app.cari.secili);
     let ids: Vec<i64> = cl.iter().map(|c| c.id).collect();
     let h = ui.available_height();
@@ -124,7 +127,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     let mut kl = 0;
     StripBuilder::new(ui).size(Size::relative(0.38)).size(Size::exact(16.0)).size(Size::remainder()).horizontal(|mut s| {
         s.cell(|ui| {
-            let sc = liste(ui, "c_liste", &kol, &sat, &vurgu, secili_i, h - 20.0);
+            let sc = liste_renkli(ui, "c_liste", &kol, &sat, &vurgu, secili_i, h - 20.0, &renk);
             tik = sc.tik;
             kl = if sc.ac { 4 } else if sc.sil { 5 } else { 0 };
             if sat.is_empty() { ui.label(RichText::new("Kayıtlı cari yok. “Yeni cari” düğmesiyle müşteri veya tedarikçi ekleyin.").color(palet().soluk)); }
@@ -190,13 +193,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
             "Borcumuz"
         },
         format!("{} TL", para(b.abs())),
-        if b > 0.005 {
-            palet().yesil
-        } else if b < -0.005 {
-            palet().kirmizi
-        } else {
-            palet().ink
-        },
+        bakiye_rengi(b),
     )];
     if c.risk > 0.0 {
         k.push((
@@ -303,7 +300,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                     sec_metin(ui, "cf_tip", &mut f.tip, &CARI_TIPLERI, 220.0);
                 });
                 satir(ui, "VKN / TCKN", |ui| {
-                    metin(ui, &mut f.vkn, 160.0, "10 veya 11 hane");
+                    bicimli(ui, &mut f.vkn, 160.0, "10 veya 11 hane", rakam_bicimi);
                 });
                 satir(ui, "Vergi dairesi", |ui| {
                     metin(ui, &mut f.vd, 220.0, "");
@@ -316,18 +313,18 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                     );
                 });
                 satir(ui, "Telefon", |ui| {
-                    metin(ui, &mut f.tel, 160.0, "0532 000 00 00");
+                    bicimli(ui, &mut f.tel, 160.0, "0532 000 00 00", telefon_bicimi);
                 });
                 satir(ui, "E-posta", |ui| {
                     metin(ui, &mut f.eposta, 240.0, "");
                 });
                 if vadeli_takip {
                     satir(ui, "Vade (gün)", |ui| {
-                        metin(ui, &mut f.vade, 70.0, "0");
+                        bicimli(ui, &mut f.vade, 70.0, "0", rakam_bicimi);
                     });
                 }
                 satir(ui, "Risk limiti (TL)", |ui| {
-                    metin(ui, &mut f.risk, 120.0, "Sınırsız");
+                    para_alani(ui, &mut f.risk, 120.0, "Sınırsız");
                 });
             });
             ui.add_space(10.0);
