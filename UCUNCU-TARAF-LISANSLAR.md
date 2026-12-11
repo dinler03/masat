@@ -8,7 +8,7 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 
 | Ad | Sürüm | Lisans |
 |---|---|---|
-| [ab_glyph](https://github.com/alexheretic/ab-glyph) | 0.2.32 | Apache-2.0 |
+| [ab_glyph](https://github.com/alexheretic/ab-glyph) | 0.2.33 | Apache-2.0 |
 | [ab_glyph_rasterizer](https://github.com/alexheretic/ab-glyph) | 0.1.10 | Apache-2.0 |
 | [accesskit](https://github.com/AccessKit/accesskit) | 0.25.2 | MIT OR Apache-2.0 |
 | [accesskit_atspi_common](https://github.com/AccessKit/accesskit) | 0.21.1 | MIT OR Apache-2.0 |
@@ -148,7 +148,7 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [ordered-float](https://github.com/reem/rust-ordered-float) | 5.5.1 | MIT |
 | [ordered-stream](https://github.com/danieldg/ordered-stream) | 0.2.0 | MIT OR Apache-2.0 |
 | [os_pipe](https://github.com/oconnor663/os_pipe.rs) | 1.2.3 | MIT |
-| [owned_ttf_parser](https://github.com/alexheretic/owned-ttf-parser) | 0.25.1 | Apache-2.0 |
+| [owned_ttf_parser](https://github.com/alexheretic/owned-ttf-parser) | 0.25.3 | Apache-2.0 |
 | [parking](https://github.com/smol-rs/parking) | 2.2.1 | Apache-2.0 OR MIT |
 | [parking_lot](https://github.com/Amanieu/parking_lot) | 0.12.5 | MIT OR Apache-2.0 |
 | [parking_lot_core](https://github.com/Amanieu/parking_lot) | 0.9.12 | MIT OR Apache-2.0 |
@@ -184,8 +184,8 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [scopeguard](https://github.com/bluss/scopeguard) | 1.2.0 | MIT OR Apache-2.0 |
 | [sctk-adwaita](https://github.com/PolyMeilex/sctk-adwaita) | 0.10.1 | MIT |
 | [self_cell](https://github.com/Voultapher/self_cell) | 1.3.0 | Apache-2.0 OR GPL-2.0-only |
-| [serde](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 |
-| [serde_core](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 |
+| [serde](https://github.com/serde-rs/serde) | 1.0.230 | MIT OR Apache-2.0 |
+| [serde_core](https://github.com/serde-rs/serde) | 1.0.230 | MIT OR Apache-2.0 |
 | [signal-hook-registry](https://github.com/vorner/signal-hook) | 1.4.8 | MIT OR Apache-2.0 |
 | [simd-adler32](https://github.com/mcountryman/simd-adler32) | 0.3.10 | MIT |
 | [siphasher](https://github.com/jedisct1/rust-siphash) | 1.0.4 | MIT OR Apache-2.0 |
@@ -286,7 +286,7 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 
 ## Lisans metinleri
 
-### adler2 2.0.1, allocator-api2 0.2.22, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-signal 0.2.14, async-task 4.7.1, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, endi 1.1.1, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.6.1, glow 0.17.0, khronos-egl 6.0.0, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, pin-project-lite 0.2.19, piper 0.2.5, polling 3.11.0, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 1.1.0, rustc-hash 2.1.3, rustix 0.38.44, rustix 1.1.6, serde 1.0.229, serde_core 1.0.229, smol_str 0.2.2, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.21, unicode-ident 1.0.27, x11-dl 2.21.0, zbus-lockstep 0.5.2, zvariant_utils 4.2.0, siphasher 1.0.4, winnow 1.0.5
+### adler2 2.0.1, allocator-api2 0.2.22, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-signal 0.2.14, async-task 4.7.1, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, endi 1.1.1, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.6.1, glow 0.17.0, khronos-egl 6.0.0, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, pin-project-lite 0.2.19, piper 0.2.5, polling 3.11.0, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 1.1.0, rustc-hash 2.1.3, rustix 0.38.44, rustix 1.1.6, serde 1.0.230, serde_core 1.0.230, smol_str 0.2.2, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.21, unicode-ident 1.0.27, x11-dl 2.21.0, zbus-lockstep 0.5.2, zvariant_utils 4.2.0, siphasher 1.0.4, winnow 1.0.5
 
 ~~~~text
 Permission is hereby granted, free of charge, to any
@@ -719,7 +719,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### ab_glyph 0.2.32, ab_glyph_rasterizer 0.1.10, owned_ttf_parser 0.25.1, unicode-ident 1.0.27
+### ab_glyph 0.2.33, ab_glyph_rasterizer 0.1.10, owned_ttf_parser 0.25.3, unicode-ident 1.0.27
 
 ~~~~text
 Apache License

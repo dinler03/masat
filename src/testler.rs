@@ -811,3 +811,49 @@ fn alanlar_yazarken_bicimlenir() {
     e.push(tus(egui::Key::Backspace));
     assert_eq!(alana_yaz(para, e), "12.345");
 }
+
+/// Geri yükleme yalnızca sağlam ve tetikleyici / görünüm içermeyen Masat yedeklerini kabul eder.
+#[test]
+fn yedek_denetimi() {
+    let dir = std::env::temp_dir().join(format!("masat_yedek_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (iyi, kotu, yabanci) = (
+        dir.join("iyi.db"),
+        dir.join("kotu.db"),
+        dir.join("yabanci.db"),
+    );
+    db().yedekle(&iyi).unwrap();
+    assert!(Db::yedek_denetle(&iyi).is_ok());
+    std::fs::copy(&iyi, &kotu).unwrap();
+    let c = rusqlite::Connection::open(&kotu).unwrap();
+    c.execute_batch("CREATE TRIGGER t AFTER INSERT ON cari BEGIN DELETE FROM fatura; END;")
+        .unwrap();
+    drop(c);
+    assert!(
+        Db::yedek_denetle(&kotu).is_err(),
+        "tetikleyicili yedek reddedilmeli"
+    );
+    rusqlite::Connection::open(&yabanci)
+        .unwrap()
+        .execute_batch("CREATE TABLE x(a);")
+        .unwrap();
+    assert!(
+        Db::yedek_denetle(&yabanci).is_err(),
+        "başka bir SQLite dosyası reddedilmeli"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn veri_klasoru_kilitlenir() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = std::env::temp_dir().join(format!("masat_izin_{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    klasoru_kilitle(&d);
+    assert_eq!(
+        std::fs::metadata(&d).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}

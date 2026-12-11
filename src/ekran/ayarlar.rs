@@ -198,6 +198,10 @@ pub fn geri_yukle(app: &mut App, p: &Path) {
         app.hata("Seçilen dosya geçerli bir Masat yedeği değil.");
         return;
     }
+    if let Err(e) = Db::yedek_denetle(p) {
+        app.hata(&format!("Geri yükleme yapılmadı: {e}"));
+        return;
+    }
     let _ = std::fs::create_dir_all(yedek_dir());
     if let Err(e) = app.db.yedekle(&yedek_yolu("_geri_yukleme_oncesi")) {
         app.hata(&format!(

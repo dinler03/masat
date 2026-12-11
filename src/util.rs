@@ -445,12 +445,28 @@ pub fn dosya_adi(s: &str) -> String {
 }
 pub fn ac(p: &std::path::Path) {
     let _ = if cfg!(windows) {
-        Command::new("explorer.exe").arg(p).spawn()
+        // Tam yol: Windows, adı yalnız verilen programı önce masat.exe'nin klasöründe arar;
+        // oraya bırakılmış sahte bir explorer.exe çalışmasın.
+        let kok = env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        Command::new(std::path::Path::new(&kok).join("explorer.exe"))
+            .arg(p)
+            .spawn()
     } else if cfg!(target_os = "macos") {
         Command::new("open").arg(p).spawn()
     } else {
         Command::new("xdg-open").arg(p).spawn()
     };
+}
+
+/// Veri klasörünü yalnızca bu kullanıcıya açar (Linux: 700). Windows'ta %APPDATA% zaten kullanıcıya özeldir.
+pub fn klasoru_kilitle(d: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700));
+    }
+    #[cfg(not(unix))]
+    let _ = d;
 }
 
 /// Türkçe büyük harf: i -> İ, ı -> I.

@@ -77,6 +77,7 @@ impl App {
         stil(&cc.egui_ctx);
         let dir = util::veri_dir();
         let _ = std::fs::create_dir_all(&dir);
+        util::klasoru_kilitle(&dir);
         let yol = dir.join("masat.db");
         let mut ilk_mesaj = None;
         let db = match Db::ac(&yol) {

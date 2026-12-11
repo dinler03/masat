@@ -362,8 +362,10 @@ pub struct Db {
 impl Db {
     pub fn ac(yol: &Path) -> Sonuc<Db> {
         let c = Connection::open(yol).map_err(h)?;
-        c.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")
-            .map_err(h)?;
+        c.execute_batch(
+            "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA trusted_schema=OFF;",
+        )
+        .map_err(h)?;
         c.execute_batch(SEMA).map_err(h)?;
         c.execute("INSERT OR IGNORE INTO firma(id, unvan) VALUES(1, '')", [])
             .map_err(h)?;
@@ -752,6 +754,44 @@ impl Db {
         Ok(id)
     }
     /// Veritabanının tutarlı bir kopyasını alır (açıkken de güvenli).
+    /// Geri yüklenecek dosyayı salt okunur açıp denetler: bozuk olmamalı ve Masat'ın oluşturmadığı
+    /// tetikleyici veya görünüm içermemeli (bunlar kayıt yazılırken kendiliğinden SQL çalıştırabilir).
+    pub fn yedek_denetle(yol: &Path) -> Sonuc<()> {
+        use rusqlite::OpenFlags;
+        let c = Connection::open_with_flags(
+            yol,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(h)?;
+        let saglam: String = c
+            .query_row("PRAGMA quick_check", [], |r| r.get(0))
+            .map_err(h)?;
+        if saglam != "ok" {
+            return Err("Yedek dosyası bozuk.".into());
+        }
+        let yabanci: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger', 'view')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(h)?;
+        if yabanci > 0 {
+            return Err("Yedek dosyasında Masat'a ait olmayan veritabanı nesneleri var.".into());
+        }
+        let firma: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('firma', 'cari', 'fatura')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(h)?;
+        if firma < 3 {
+            return Err("Seçilen dosya bir Masat yedeği değil.".into());
+        }
+        Ok(())
+    }
+
     pub fn yedekle(&self, hedef: &Path) -> Sonuc<()> {
         let _ = std::fs::remove_file(hedef);
         self.c

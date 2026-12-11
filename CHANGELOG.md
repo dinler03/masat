@@ -4,6 +4,14 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+## [1.3.0] - 2026-12-11
+
+### Güvenlik
+- Windows'ta PDF ve Excel dosyaları `explorer.exe` tam yoluyla açılır; programın yanına bırakılmış sahte bir `explorer.exe` çalışamaz.
+- Linux'ta veri klasörü (veritabanı, yedekler, PDF'ler) yalnızca bu kullanıcıya açıktır.
+- Yedek geri yüklenmeden önce denetlenir: bozuk dosyalar, başka programların veritabanları ve tetikleyici ya da görünüm içeren dosyalar reddedilir.
+- Geliştiricileri tarafından geri çekilmiş kütüphane sürümleri (serde, owned_ttf_parser; uyum için ab_glyph da) güncellendi.
+
 ### Eklendi
 - Alanlar yazarken kendiliğinden biçimlenir: tutar ve miktarda binlik nokta (`10000` → `10.000`; yazılan nokta ondalık virgüle çevrilir), tarihte noktalar (`11122026` → `11.12.2026`, `1.5.26` → `01.05.2026`), IBAN dörderli gruplar ve büyük harf, telefon `0532 100 00 00` düzeni; VKN ve gün alanları yalnızca rakam alır.
 - Cari bakiyeleri renkli: alacaklıysak (cari bize borçlu) yeşil, borçluysak kırmızı. Cari listesinde, cari kartında, cari ekstresinde, fatura ve tahsilat/ödeme ekranında, vade takibi kapalıyken ana paneldeki bakiye listelerinde.
@@ -98,7 +106,8 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.2.1...HEAD
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/dinler03/masat/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/dinler03/masat/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/dinler03/masat/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/dinler03/masat/compare/v1.0.0...v1.1.0
