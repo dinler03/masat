@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 dinler03
 //! Raporlar. Her rapor tek bir `Rapor` üretir; aynı yapı hem ekrandaki tabloyla hem PDF'le gösterilir.
 use crate::db::*;
 use crate::hesap::*;

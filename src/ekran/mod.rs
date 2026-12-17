@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 dinler03
 //! Ekranlar ve ortak arayüz parçaları. Tasarım (Çini): kobalt sol menü, turkuaz özet şeridi,
 //! domates kırmızısı ana düğmeler; aydınlık ve karanlık tema.
 pub mod ayarlar;

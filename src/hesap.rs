@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 dinler03
 //! Bellekteki `Veri` üzerinden türetilen değerler: stok, maliyet, kâr, bakiyeler, açık kalemler, KDV.
 //! Stok ve bakiyeler hiçbir yerde saklanmaz; her zaman hareketlerden yeniden hesaplanır.
 use crate::db::*;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 dinler03
 //! Yalnızca geliştirme sürümünde: örnek veri ve otomatik ekran görüntüsü.
 //! MASAT_EKRAN=<klasör> ile çalıştırılınca her ekranın PNG'sini kaydedip kapanır.
 use crate::db::*;

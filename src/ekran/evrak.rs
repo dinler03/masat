@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 dinler03
 //! Çek ve senet portföyü: alınan ve verilen evrak, vade takibi, tahsil / ciro / ödeme / karşılıksız / iade.
 use super::*;
 use crate::db::*;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 dinler03
 //! Bağımlılıksız PDF üretimi. Yerleşik Helvetica fontu, Türkçe harfler için /Differences kodlaması
 //! (128-133 -> Ğ ğ Ş ş İ ı) ve isteğe bağlı JPEG logo (DCTDecode ile olduğu gibi gömülür).
 use crate::db::*;
