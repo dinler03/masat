@@ -10,6 +10,9 @@
 [![Linux için indir](https://img.shields.io/badge/%E2%AC%87%20indir-Linux-2EA44F)](https://github.com/dinler03/masat/releases/latest/download/masat-linux)
 ![Rust](https://img.shields.io/badge/Rust-2024-orange)
 
+> [!CAUTION]
+> **Üretilen fatura PDF'leri bilgi amaçlıdır; e-Fatura / e-Arşiv fatura yerine geçmez.**
+
 ![Ana panel](docs/ekran/ana-panel.png)
 
 ## İçindekiler
@@ -72,8 +75,6 @@ Hazır programları **[Releases](https://github.com/dinler03/masat/releases)** s
   Programı ikonuyla uygulama menüsünde görmek için **Ayarlar → Uygulama menüsüne ekle** düğmesine basın.
 
 Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; fatura, makbuz ve raporların üst bilgisinde görünür.
-
-> **Not:** Üretilen fatura PDF'leri bilgi amaçlıdır; **e-Fatura / e-Arşiv fatura yerine geçmez.**
 
 ## Klavye kısayolları
 
