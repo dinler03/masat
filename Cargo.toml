@@ -1,11 +1,12 @@
 [package]
 name = "masat"
-version = "1.3.0"
+version = "1.3.1"
 edition = "2024"
 rust-version = "1.85"
 authors = ["dinler03"]
 description = "Mezbaha ve genel ticaret için çevrimdışı ön muhasebe programı (Linux ve Windows)"
 license = "GPL-3.0-or-later"
+repository = "https://github.com/dinler03/masat"
 readme = "README.md"
 keywords = ["muhasebe", "on-muhasebe", "fatura", "stok", "egui"]
 categories = ["finance", "gui"]

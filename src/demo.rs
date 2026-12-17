@@ -372,7 +372,7 @@ pub struct Cekim {
     sira: usize,
     bitti: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
-const SIRA: [(Ekran, &str); 14] = [
+const SIRA: [(Ekran, &str); 15] = [
     (Ekran::Panel, "1_panel"),
     (Ekran::Fatura, "2_fatura"),
     (Ekran::Fatura, "3_fatura_giris"),
@@ -387,6 +387,7 @@ const SIRA: [(Ekran, &str); 14] = [
     (Ekran::Cari, "9_cari_form"),
     (Ekran::Kasa, "10_tahsilat"),
     (Ekran::Ayar, "11_tema_degisti"),
+    (Ekran::Panel, "12_hakkinda"),
 ];
 /// Titreme testi (MASAT_TITREME): aynı ekranın art arda karelerdeki görüntüsü. Ad sonundaki sayı, çekilecek karedir.
 const TITREME: [(Ekran, &str); 11] = [
@@ -566,6 +567,7 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
             app.kasa = Default::default();
             app.tema_sec(!app.v.ayar.koyu_tema);
         }
+        app.hakkinda = ad == "12_hakkinda";
         if ad == "t_uzun_fatura_45" {
             if let Some(id) = app
                 .v

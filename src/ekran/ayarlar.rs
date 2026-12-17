@@ -55,13 +55,72 @@ fn lisans_ac(app: &mut App, ad: &str, metin: &str) {
     }
 }
 
+/// Sürüm, telif, lisans ve proje sayfası. Tıklanan lisans düğmesini döndürür (7 GPL, 8 üçüncü taraf, 0 yok).
+fn hakkinda_icerik(ui: &mut Ui) -> i32 {
+    let mut islem = 0;
+    ui.label(
+        RichText::new(format!(
+            "Masat ön muhasebe, sürüm {}",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .family(kalin()),
+    );
+    ui.label(RichText::new("Çevrimdışı çalışır; verileriniz yalnızca bu bilgisayarda tutulur. Üretilen PDF faturalar bilgi amaçlıdır, e-Fatura / e-Arşiv yerine geçmez.").color(palet().soluk));
+    ui.label(RichText::new("Telif hakkı © 2026 dinler03. Bu program özgür yazılımdır; GNU Genel Kamu Lisansı (GPL) sürüm 3 veya sonraki bir sürümü koşullarıyla dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.").small().color(palet().soluk));
+    ui.add_space(4.0);
+    ui.label("Kaynak kod, yeni sürümler ve hata bildirimi:");
+    ui.hyperlink_to(
+        RichText::new("github.com/dinler03/masat")
+            .family(kalin())
+            .color(palet().baslik)
+            .underline(),
+        env!("CARGO_PKG_REPOSITORY"),
+    )
+    .on_hover_text("Tarayıcıda açar");
+    ui.horizontal(|ui| {
+        if ui.button("Proje sayfasını aç").clicked() {
+            ui.ctx()
+                .open_url(egui::OpenUrl::new_tab(env!("CARGO_PKG_REPOSITORY")));
+        }
+        if ui.button("Lisans (GPL)").clicked() {
+            islem = 7;
+        }
+        if ui.button("Üçüncü taraf lisansları").clicked() {
+            islem = 8;
+        }
+    });
+    islem
+}
+fn lisans_goster(app: &mut App, islem: i32) {
+    match islem {
+        7 => lisans_ac(app, "LISANS.txt", LISANS),
+        8 => lisans_ac(app, "UCUNCU-TARAF-LISANSLAR.txt", UCUNCU_TARAF),
+        _ => {}
+    }
+}
+/// Sol menüdeki "Hakkında" düğmesinin penceresi.
+pub fn hakkinda(app: &mut App, ctx: &egui::Context) {
+    if !app.hakkinda {
+        return;
+    }
+    let mut islem = 0;
+    let kapat = pencere(ctx, "hakkinda", "Hakkında", 460.0, |ui| {
+        islem = hakkinda_icerik(ui);
+        ui.add_space(10.0);
+        ui.add(birincil("Kapat")).clicked()
+    });
+    lisans_goster(app, islem);
+    app.hakkinda = !kapat;
+}
+
 pub fn goster(app: &mut App, ui: &mut Ui) {
     baslik(ui, "Ayarlar", |_| {});
     let mut islem = 0;
     let mut vade_takibi = app.v.ayar.vade_takibi;
     let mut koyu_tema = app.v.ayar.koyu_tema;
     let mut geri: Option<PathBuf> = None;
-    egui::ScrollArea::vertical().show(ui, |ui| {
+    egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
+        ui.set_max_width(ui.available_width() - 14.0); // kaydırma çubuğu yazıların üstüne gelmesin
         ui.columns(2, |c| {
             let ui = &mut c[0];
             alt_baslik(ui, "Firma bilgileri");
@@ -92,13 +151,10 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
 
             ui.add_space(20.0);
             alt_baslik(ui, "Hakkında");
-            ui.label(RichText::new(format!("Masat ön muhasebe, sürüm {}", env!("CARGO_PKG_VERSION"))).family(kalin()));
-            ui.label(RichText::new("Çevrimdışı çalışır; verileriniz yalnızca bu bilgisayarda tutulur. Üretilen PDF faturalar bilgi amaçlıdır, e-Fatura / e-Arşiv yerine geçmez.").color(palet().soluk));
-            ui.label(RichText::new("Telif hakkı © 2026 dinler03. Bu program özgür yazılımdır; GNU Genel Kamu Lisansı (GPL) sürüm 3 veya sonraki bir sürümü koşullarıyla dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.").small().color(palet().soluk));
-            ui.horizontal(|ui| {
-                if ui.button("Lisans (GPL)").clicked() { islem = 7; }
-                if ui.button("Üçüncü taraf lisansları").clicked() { islem = 8; }
-            });
+            let h = hakkinda_icerik(ui);
+            if h > 0 {
+                islem = h;
+            }
 
             let ui = &mut c[1];
             alt_baslik(ui, "Genel ayarlar");
@@ -178,8 +234,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             );
         }
         5 => app.tema_sec(koyu_tema),
-        7 => lisans_ac(app, "LISANS.txt", LISANS),
-        8 => lisans_ac(app, "UCUNCU-TARAF-LISANSLAR.txt", UCUNCU_TARAF),
+        7 | 8 => lisans_goster(app, islem),
         #[cfg(target_os = "linux")]
         6 => match menuye_ekle(crate::IKON) {
             Ok(_) => app.bilgi("Masat uygulama menüsüne eklendi."),

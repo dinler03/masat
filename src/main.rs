@@ -58,6 +58,8 @@ pub struct App {
     pub ekran: Ekran,
     mesaj: Option<(String, bool, f64)>,
     onay: Option<(String, Onay)>,
+    /// Hakkında penceresi açık mı.
+    pub hakkinda: bool,
     /// (kullanıcının Ctrl ve +/- ile seçtiği yakınlaştırma, programın en son uyguladığı)
     zum: (f32, f32),
     pub fat: fatura::Durum,
@@ -127,6 +129,7 @@ impl App {
             ekran: Ekran::Panel,
             mesaj: None,
             onay: None,
+            hakkinda: false,
             zum: (1.0, 1.0),
             fat: Default::default(),
             cari: Default::default(),
@@ -288,9 +291,19 @@ impl App {
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             ui.add_space(6.0);
+            let p = palet();
+            if menu_dugmesi(
+                ui,
+                "Hakkında",
+                false,
+                (p.menu_yazi, p.menu_yazi),
+                (p.menu_uzeri, p.menu_uzeri),
+                egui::vec2(ui.available_width(), 32.0),
+            ) {
+                self.hakkinda = true;
+            }
             menu_ogesi(ui, &mut self.ekran, Ekran::Ayar, "Ayarlar");
             let koyu = self.v.ayar.koyu_tema;
-            let p = palet();
             if menu_dugmesi(
                 ui,
                 if koyu {
@@ -323,6 +336,7 @@ impl App {
     /// Açık bir form veya onay penceresi var mı (varken ekran kısayolları çalışmaz).
     fn modal_var(&self) -> bool {
         self.onay.is_some()
+            || self.hakkinda
             || self.cari.acik()
             || self.stok.acik()
             || self.kasa.acik()
@@ -484,6 +498,7 @@ impl eframe::App for App {
         stok::formlar(self, &ctx);
         finans::formlar(self, &ctx);
         evrak::formlar(self, &ctx);
+        ayarlar::hakkinda(self, &ctx);
         // Silme onayı
         if let Some((soru, o)) = self.onay.clone() {
             let mut kapat = false;

@@ -4,6 +4,11 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+## [1.3.1] - 2026-12-17
+
+### Eklendi
+- Sol menüde "Hakkında" düğmesi: sürüm, lisans ve proje sayfasının bağlantısı (kaynak kod, yeni sürümler, hata bildirimi). Aynı bilgiler Ayarlar'da da bulunur. Bağlantı yalnızca tıklanınca tarayıcıda açılır; program kendisi internete bağlanmaz.
+
 ## [1.3.0] - 2026-12-11
 
 ### Güvenlik
@@ -106,7 +111,8 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.3.0...HEAD
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/dinler03/masat/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/dinler03/masat/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/dinler03/masat/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/dinler03/masat/compare/v1.1.0...v1.2.0
