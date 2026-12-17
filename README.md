@@ -6,6 +6,8 @@
 
 [![Lisans: GPL v3](https://img.shields.io/badge/lisans-GPLv3-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)
+[![Windows için indir](https://img.shields.io/badge/%E2%AC%87%20indir-Windows-0078D6)](https://github.com/dinler03/masat/releases/latest/download/masat.exe)
+[![Linux için indir](https://img.shields.io/badge/%E2%AC%87%20indir-Linux-2EA44F)](https://github.com/dinler03/masat/releases/latest/download/masat-linux)
 ![Rust](https://img.shields.io/badge/Rust-2024-orange)
 
 ![Ana panel](docs/ekran/ana-panel.png)
