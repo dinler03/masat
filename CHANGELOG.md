@@ -16,7 +16,8 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 ### Güvenlik
 - Şifreleme açılırken ve kaldırılırken kayıtlar önce yeni dosyaya yazılıp denetlenir, asıl dosya ondan sonra değişir. İşlem yarıda kesilirse program açılışta sağlam dosyayla devam eder.
 - Veritabanı veya anahtar dosyası kaybolduysa boş bir veritabanı oluşturulmaz; ne olduğu ve yedekten dönme yolu gösterilir.
-- Veritabanı başka bir Masat penceresinde de açıkken geri yükleme ve şifreleme yapılmaz.
+- Aynı veritabanını aynı anda yalnızca bir Masat penceresi açabilir; ikinci pencere uyarı gösterir.
+- Anahtar dosyası bozulursa yedek eşi kullanılır ve dosya onarılır. Anahtar dosyaları kaybolursa şifreli bir yedekten geri alınabilir; kayıtlar güncel halleriyle kalır.
 
 ## [1.4.0] - 2026-12-23
 

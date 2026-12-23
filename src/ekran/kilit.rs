@@ -65,13 +65,13 @@ pub struct Acilan {
     pub sifre: Sifre,
     pub mesaj: String,
 }
-enum Hata {
+pub enum Hata {
     /// Kullanıcı düzeltebilir (yanlış parola gibi).
     Giris(String),
     /// Dosya açılamıyor.
     Dosya(String),
 }
-enum Cevap {
+pub enum Cevap {
     Acildi(Box<Acilan>),
     KodDogru(VeriAnahtari),
     Hata(Hata),
@@ -85,6 +85,7 @@ fn dosyayi_ac(yol: &Path, a: AnahtarDosyasi, k: VeriAnahtari, mesaj: &str) -> Ce
     match ac() {
         Ok(db) => {
             kasa_dosya::temizle(yol, true);
+            a.onar(&kasa_dosya::anahtar_yolu(yol));
             Cevap::Acildi(Box::new(Acilan {
                 db,
                 sifre: Some((a, k)),
@@ -103,6 +104,8 @@ enum Adim {
     Kod,
     YeniParola,
     Sorun,
+    /// Program başka bir pencerede açık.
+    ZatenAcik,
 }
 pub struct Durum {
     yol: PathBuf,
@@ -143,6 +146,11 @@ impl Durum {
             is: None,
             odakla: true,
         })
+    }
+    pub fn zaten_acik(yol: &Path) -> Self {
+        let mut d = Durum::yeni(yol, Acilis::Sorun(String::new())).expect("sorun ekranı");
+        d.adim = Adim::ZatenAcik;
+        d
     }
     pub fn yol(&self) -> PathBuf {
         self.yol.clone()
@@ -228,6 +236,14 @@ pub fn goster(d: &mut Durum, ui: &mut Ui) -> Option<Acilan> {
                                 Adim::Kod => onay = kod(d, ui),
                                 Adim::YeniParola => onay = yeni_parola(d, ui),
                                 Adim::Sorun => onay = sorun(d, ui),
+                                Adim::ZatenAcik => {
+                                    alt_baslik(ui, "Masat zaten açık");
+                                    ui.label("Program başka bir pencerede çalışıyor. Kayıtlarınız karışmasın diye aynı anda yalnızca bir pencere açılabilir. Açık olan pencereyi kullanın.");
+                                    ui.add_space(8.0);
+                                    if ui.add(birincil("Bu pencereyi kapat")).clicked() {
+                                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                                    }
+                                }
                             });
                             if mesgul {
                                 ui.horizontal(|ui| {
@@ -401,6 +417,7 @@ fn uygula(d: &mut Durum, ctx: &egui::Context) {
                 }
             }));
         }
+        Adim::ZatenAcik => {}
         Adim::Sorun => {
             let Some(p) = d.yedek.clone() else { return };
             let parola = d.parola.clone();
@@ -408,12 +425,25 @@ fn uygula(d: &mut Durum, ctx: &egui::Context) {
         }
     }
 }
-fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
+pub fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
     let anahtar = match kasa_dosya::yedek_oku(p) {
         Err(e) => return Cevap::Hata(Hata::Giris(e)),
         Ok(YedekTuru::Duz) => None,
         Ok(YedekTuru::Sifreli(a)) => match yedek_anahtari(&a, parola) {
-            Some(k) => Some(k),
+            Some(k) => {
+                // Yalnız anahtar dosyası kaybolduysa kayıtlar günceldir; eski yedeğe dönülmez.
+                if Db::ac(yol, Some(&k)).and_then(|d| d.yukle()).is_ok()
+                    && a.kaydet(&kasa_dosya::anahtar_yolu(yol)).is_ok()
+                {
+                    return dosyayi_ac(
+                        yol,
+                        a,
+                        k,
+                        "Kaybolan anahtar bu yedekten alındı. Kayıtlarınız güncel halleriyle duruyor, yedekteki eski hallerine dönülmedi. Yedeğin parolası geçerli.",
+                    );
+                }
+                Some(k)
+            }
             None => return Cevap::Hata(Hata::Giris("Yedeğin parolası yanlış.".into())),
         },
     };

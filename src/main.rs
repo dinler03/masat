@@ -55,6 +55,8 @@ pub enum Onay {
 }
 
 /// Program ya parola ekranındadır ya da veritabanı açılmıştır.
+/// Program açık kaldıkça tutulur; ikinci pencere aynı veritabanını açamaz.
+static PENCERE_KILIDI: std::sync::OnceLock<Option<std::fs::File>> = std::sync::OnceLock::new();
 enum Kok {
     Kilit(Box<kilit::Durum>),
     Acik(Box<App>),
@@ -66,6 +68,10 @@ impl Kok {
         let _ = std::fs::create_dir_all(&dir);
         util::klasoru_kilitle(&dir);
         let yol = dir.join("masat.db");
+        match kasa_dosya::tek_pencere(&yol) {
+            Ok(k) => drop(PENCERE_KILIDI.set(k)),
+            Err(()) => return Kok::Kilit(Box::new(kilit::Durum::zaten_acik(&yol))),
+        }
         match kilit::Durum::yeni(&yol, kasa_dosya::baslangic(&yol)) {
             Some(k) => Kok::Kilit(Box::new(k)),
             None => Kok::Acik(Box::new(App::duz_ac(yol))),

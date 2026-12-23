@@ -18,6 +18,8 @@ const KOD_RASTGELE: usize = 26;
 pub const PAROLA_EN_AZ: usize = 8;
 /// Anahtar dosyası birkaç satırdır; daha büyüğü okunmaz.
 pub const EN_BUYUK: u64 = 1 << 20;
+/// Her yuva parola türetme süresi demektir; uydurma bir yedek programı saatlerce bekletemesin.
+const EN_COK_YUVA: usize = 32;
 
 fn rastgele<const N: usize>() -> Sonuc<[u8; N]> {
     let mut b = [0u8; N];
@@ -281,17 +283,24 @@ impl AnahtarDosyasi {
             s += &y.satir();
             s.push('\n');
         }
-        s
+        let t = saglama(&s);
+        s + &t
     }
     pub fn coz(s: &str) -> Sonuc<Self> {
         let bozuk = || "Anahtar dosyası bozuk.".to_string();
-        let mut l = s.lines();
+        let s = s.replace('\r', "");
+        // Son satır sağlamadır; tek karakter bozulsa doğru parola "yanlış" görünmesin, `.yedek` kullanılsın.
+        let govde = s.rfind("S;").map(|i| &s[..i]).ok_or_else(bozuk)?;
+        if saglama(govde) != s[govde.len()..] {
+            return Err(bozuk());
+        }
+        let mut l = govde.lines();
         if l.next() != Some(BASLIK) {
             return Err(bozuk());
         }
         let yuvalar = l.map(Yuva::coz).collect::<Option<Vec<_>>>();
         match yuvalar {
-            Some(y) if !y.is_empty() => Ok(Self { yuvalar: y }),
+            Some(y) if (1..=EN_COK_YUVA).contains(&y.len()) => Ok(Self { yuvalar: y }),
             _ => Err(bozuk()),
         }
     }
@@ -301,7 +310,16 @@ impl AnahtarDosyasi {
             guvenli_yaz(&hedef, self.metin().as_bytes())
                 .map_err(|e| format!("Anahtar dosyası yazılamadı: {e}"))?;
         }
+        crate::kasa_dosya::klasoru_indir(yol);
         Ok(())
+    }
+    /// Asıl dosya veya `.yedek` eşi eksik ya da bozuksa yeniden yazar.
+    pub fn onar(&self, yol: &Path) {
+        let m = self.metin();
+        let ayni = |p: &Path| std::fs::read(p).is_ok_and(|b| b == m.as_bytes());
+        if !ayni(yol) || !ayni(&ekli(yol, ".yedek")) {
+            let _ = self.kaydet(yol);
+        }
     }
     pub fn oku(yol: &Path) -> Sonuc<Self> {
         let tek = |p: &Path| -> Sonuc<Self> {
@@ -317,6 +335,13 @@ impl AnahtarDosyasi {
     }
 }
 
+/// Bozulmayı fark etmek içindir, güvenlik için değil (yuvalar zaten doğrulanarak açılır).
+pub fn saglama(govde: &str) -> String {
+    let h = govde.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x100_0000_01b3)
+    });
+    format!("S;{h:016x}\n")
+}
 /// Dosya adının sonuna ek koyar: `masat.db` + `.yeni` → `masat.db.yeni`.
 pub fn ekli(yol: &Path, ek: &str) -> PathBuf {
     let mut s = yol.as_os_str().to_owned();

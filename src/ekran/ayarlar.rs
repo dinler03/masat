@@ -58,7 +58,11 @@ fn duz_yedekler(yol: &Path) -> Vec<PathBuf> {
 pub fn duz_yedekleri_sil(app: &mut App, liste: &[PathBuf]) {
     let kalan = liste
         .iter()
-        .filter(|p| std::fs::remove_file(p).is_err())
+        .filter(|p| {
+            // Açılamayan veritabanının yanında saklanan günlük de kayıt içerir.
+            let _ = std::fs::remove_file(crate::anahtar::ekli(p, "-wal"));
+            std::fs::remove_file(p).is_err()
+        })
         .count();
     app.ayar.duz = None;
     if kalan > 0 {

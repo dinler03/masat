@@ -91,7 +91,12 @@ pub fn yedek_yukle(app: &mut App, ctx: &egui::Context, p: &Path) {
     match kasa_dosya::yedek_oku(p) {
         Err(e) => return app.hata(&format!("Geri yükleme yapılmadı: {e}")),
         Ok(YedekTuru::Sifreli(_)) if app.sifre.is_none() => {}
-        Ok(_) => yedek_baslat(app, ctx, &mut f, None),
+        Ok(_) => {
+            yedek_baslat(app, ctx, &mut f, None);
+            if !f.mesgul() {
+                return app.hata(&f.hata);
+            }
+        }
     }
     app.ayar.sifre = Some(f);
 }
@@ -119,6 +124,7 @@ fn yedek_baslat(
             return;
         }
     };
+    let ilk = parola.is_none();
     let (yol, sifre) = (app.yol.clone(), app.sifre.clone());
     dosya_isi(app, ctx, f, move |mut db| {
         let acan = match (&parola, kasa_dosya::yedek_oku(&p)) {
@@ -131,6 +137,14 @@ fn yedek_baslat(
             },
         };
         let r = kasa_dosya::geri_yukle(&mut db, &yol, &p, &guvenlik, acan.as_ref(), &sifre);
+        // Geçerli anahtar uymadıysa hata değil, yedeğin parolası sorulacak demektir.
+        let r = r.map_err(|e| {
+            if ilk && acan.is_some() && e.contains("Parola yanlış") {
+                String::new()
+            } else {
+                e
+            }
+        });
         let r = r.map(|yeni| {
             let m = if yeni.is_some() && sifre.is_none() {
                 "Yedek geri yüklendi. Yedek şifreliydi; program artık bu yedeğin parolasıyla açılacak."
@@ -302,7 +316,11 @@ fn cevapla(app: &mut App, f: &mut Form, c: Cevap) -> bool {
                     app.yenile();
                     let firma = app.v.firma.clone();
                     app.ayar.firma_yukle(&firma);
-                    app.bilgi(&m);
+                    if crate::anahtar::ekli(&app.yol, ".eski").exists() {
+                        app.hata(&format!("{m} Eski kopya (masat.db.eski) silinemedi; programı kapatıp açınca yeniden denenir."));
+                    } else {
+                        app.bilgi(&m);
+                    }
                     return true;
                 }
                 Err(e) if !acik => {

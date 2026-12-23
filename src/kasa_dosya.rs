@@ -21,10 +21,42 @@ const KAP_BASLIK: &[u8] = b"MASATYEDEK1\n";
 pub fn anahtar_yolu(yol: &Path) -> PathBuf {
     yol.with_file_name("masat.anahtar")
 }
-fn duz_mu(p: &Path) -> std::io::Result<bool> {
+#[derive(Clone, Copy, PartialEq)]
+enum Icerik {
+    Bos,
+    Duz,
+    /// Şifreli veya bozuk.
+    Kapali,
+}
+fn icerik(p: &Path) -> std::io::Result<Icerik> {
     let mut b = Vec::new();
     File::open(p)?.take(16).read_to_end(&mut b)?;
-    Ok(b.is_empty() || b == DUZ_BASLIK)
+    Ok(if b.is_empty() {
+        Icerik::Bos
+    } else if b == DUZ_BASLIK {
+        Icerik::Duz
+    } else {
+        Icerik::Kapali
+    })
+}
+
+/// Aynı veritabanını ikinci bir pencerenin açmasını önler. İkinci pencere, dosya değişirken eski
+/// dosyaya yazabilir veya gerekli anahtarı silebilirdi. Kilit, dönen dosya kapanınca kalkar.
+/// `Err`: başka bir pencere açık. `Ok(None)`: dosya sistemi kilitlemeyi desteklemiyor.
+pub fn tek_pencere(yol: &Path) -> Result<Option<File>, ()> {
+    let Ok(f) = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(yol.with_file_name("masat.kilit"))
+    else {
+        return Ok(None);
+    };
+    match f.try_lock() {
+        Ok(()) => Ok(Some(f)),
+        Err(std::fs::TryLockError::WouldBlock) => Err(()),
+        Err(std::fs::TryLockError::Error(_)) => Ok(None),
+    }
 }
 /// SQLite'ın yan dosyaları. Eski dosyanın günlüğü yeni dosyaya uygulanırsa veri bozulur.
 fn yan_dosyalari_sil(p: &Path) -> std::io::Result<()> {
@@ -40,7 +72,7 @@ fn varsa_sil(p: &Path) -> std::io::Result<()> {
     }
 }
 /// Ad değişikliklerinin diske inmesini bekler (Windows'ta klasör için gerekmez).
-fn klasoru_indir(_yol: &Path) {
+pub fn klasoru_indir(_yol: &Path) {
     #[cfg(unix)]
     if let Some(d) = _yol.parent() {
         let _ = File::open(d).and_then(|f| f.sync_all());
@@ -58,7 +90,14 @@ pub enum Acilis {
 pub fn baslangic(yol: &Path) -> Acilis {
     let (yeni, eski, anahtar) = (ekli(yol, ".yeni"), ekli(yol, ".eski"), anahtar_yolu(yol));
     let anahtar_var = anahtar.exists() || ekli(&anahtar, ".yedek").exists();
-    if !yol.exists() {
+    let bos = yol.exists() && icerik(yol).is_ok_and(|i| i == Icerik::Bos);
+    if bos && !anahtar_var && !yeni.exists() && !eski.exists() {
+        if crate::ekran::ayarlar::yedekler(yol).is_empty() {
+            return Acilis::Duz;
+        }
+        return Acilis::Sorun("Veritabanı dosyası (masat.db) boşalmış; içinde kayıt yok.".into());
+    }
+    if bos || !yol.exists() {
         // `.eski` ancak `.yeni` tamamlandıktan sonra oluşur.
         let kaynak = match (yeni.exists(), eski.exists()) {
             (true, true) => &yeni,
@@ -66,7 +105,7 @@ pub fn baslangic(yol: &Path) -> Acilis {
             (false, false) if !anahtar_var => return Acilis::Yeni,
             _ => {
                 return Acilis::Sorun(
-                    "Veritabanı dosyası (masat.db) bulunamadı, ama önceki kullanımdan kalan dosyalar var."
+                    "Veritabanı dosyası (masat.db) bulunamadı veya boş, ama önceki kullanımdan kalan dosyalar var."
                         .into(),
                 );
             }
@@ -76,18 +115,23 @@ pub fn baslangic(yol: &Path) -> Acilis {
         }
         klasoru_indir(yol);
     }
-    match duz_mu(yol) {
+    match icerik(yol) {
         Err(e) => Acilis::Sorun(format!("Veritabanı dosyası okunamadı: {e}")),
-        Ok(true) => Acilis::Duz,
-        Ok(false) => match AnahtarDosyasi::oku(&anahtar) {
+        Ok(Icerik::Duz | Icerik::Bos) => Acilis::Duz,
+        Ok(Icerik::Kapali) => match AnahtarDosyasi::oku(&anahtar) {
             Ok(a) => Acilis::Sifreli(a),
             Err(e) => Acilis::Sorun(format!("Veritabanı şifreli veya bozuk. {e}")),
         },
     }
 }
-/// Veritabanı açılıp okunduktan sonra çağrılır: önceki değişimden kalanları siler.
+/// Veritabanı açılıp okunduktan sonra çağrılır: önceki değişimden kalanları siler. Diskteki dosya
+/// beklenen türde değilse hiçbir şeye dokunmaz; anahtar veya sağlam kopya silinmemeli.
 pub fn temizle(yol: &Path, sifreli: bool) {
-    for ek in [".yeni", ".eski"] {
+    let beklenen = if sifreli { Icerik::Kapali } else { Icerik::Duz };
+    if !icerik(yol).is_ok_and(|i| i == beklenen) {
+        return;
+    }
+    for ek in [".yeni", ".eski", ".gelen"] {
         let p = ekli(yol, ek);
         let _ = varsa_sil(&p);
         let _ = yan_dosyalari_sil(&p);
@@ -168,8 +212,12 @@ pub fn kopyala(
         }
         c.close().map_err(|e| h(e.1))?;
         // Şifreli olması gereken dosya düz yazılmış olamaz (ve tersi).
-        let duz = duz_mu(hedef).map_err(|e| e.to_string())?;
-        if duz != ha.is_none() {
+        let beklenen = if ha.is_some() {
+            Icerik::Kapali
+        } else {
+            Icerik::Duz
+        };
+        if icerik(hedef).map_err(|e| e.to_string())? != beklenen {
             return Err("Kopya beklenen biçimde yazılmadı.".into());
         }
         diske_indir(hedef).map_err(|e| e.to_string())
@@ -183,25 +231,41 @@ fn diske_indir(p: &Path) -> std::io::Result<()> {
     std::fs::OpenOptions::new().write(true).open(p)?.sync_all()
 }
 
-/// Hazırlanıp denetlenmiş `<yol>.yeni` dosyasını asıl dosyanın yerine koyar. Olmazsa eskisini geri getirir.
-pub fn yerine_koy(yol: &Path) -> Sonuc<()> {
+/// Hazırlanıp denetlenmiş `<yol>.yeni` dosyasını asıl dosyanın yerine koyar. Olmazsa eskisini geri
+/// getirir. Asıl dosya bu çağrıda `.eski` olduysa true döner (`geri_al` ancak o zaman çağrılır;
+/// daha önceden kalmış bir `.eski` sağlam dosyanın üzerine konmamalı).
+pub fn yerine_koy(yol: &Path) -> Sonuc<bool> {
     let (yeni, eski) = (ekli(yol, ".yeni"), ekli(yol, ".eski"));
-    let koy = || -> std::io::Result<()> {
+    let mut tasindi = false;
+    let mut koy = || -> std::io::Result<()> {
+        varsa_sil(&eski)?;
         if yol.exists() {
-            varsa_sil(&eski)?;
             std::fs::rename(yol, &eski)?;
+            tasindi = true;
         }
         yan_dosyalari_sil(yol)?;
         std::fs::rename(&yeni, yol)?;
         klasoru_indir(yol);
         Ok(())
     };
-    koy().map_err(|e| {
-        if !yol.exists() {
+    let r = koy();
+    r.map(|_| tasindi).map_err(|e| {
+        if tasindi && !yol.exists() {
             let _ = std::fs::rename(&eski, yol);
         }
         format!("Yeni dosya yerine konamadı, kayıtlarınız değişmedi: {e}")
     })
+}
+/// `.yeni` dosyasını yerine koyar, açar ve okur. Açılamazsa asıl dosyaya döner.
+pub fn koy_ve_ac(yol: &Path, k: Option<&VeriAnahtari>) -> Sonuc<Db> {
+    let tasindi = yerine_koy(yol)?;
+    Db::ac(yol, k)
+        .and_then(|d| d.yukle().map(|_| d))
+        .inspect_err(|_| {
+            if tasindi {
+                geri_al(yol);
+            }
+        })
 }
 /// Yeni dosya açılamazsa asıl dosyaya döner.
 fn geri_al(yol: &Path) {
@@ -261,19 +325,12 @@ fn degistir(
         return Err(Box::new((Some(db), e)));
     }
     drop(db);
-    let ac = || -> Sonuc<Db> {
-        yerine_koy(yol)?;
-        let d = Db::ac(yol, yeni_k)?;
-        d.yukle()?;
-        Ok(d)
-    };
-    match ac() {
+    match koy_ve_ac(yol, yeni_k) {
         Ok(d) => {
             temizle(yol, yeni.is_some());
             Ok(d)
         }
         Err(e) => {
-            geri_al(yol);
             let d = Db::ac(yol, simdiki).ok();
             if d.is_some() {
                 vazgec();
@@ -297,29 +354,35 @@ pub fn yedek_yaz(db: &Db, a: Option<&AnahtarDosyasi>, hedef: &Path) -> Sonuc<()>
         db.yedekle(hedef)?;
         return diske_indir(hedef).map_err(|e| format!("Yedek diske yazılamadı: {e}"));
     };
-    let (ic, tmp) = (ekli(hedef, ".ic"), ekli(hedef, ".tmp"));
+    let ic = ekli(hedef, ".ic");
     let yaz = || -> Sonuc<()> {
         db.yedekle(&ic)?; // VACUUM INTO aynı anahtarla şifreli yazar
-        if duz_mu(&ic).map_err(|e| e.to_string())? {
+        if icerik(&ic).map_err(|e| e.to_string())? != Icerik::Kapali {
             return Err("Yedek şifrelenemedi.".into());
         }
-        let metin = a.metin();
-        let kap = || -> std::io::Result<()> {
-            let mut f = File::create(&tmp)?;
-            f.write_all(KAP_BASLIK)?;
-            f.write_all(&(metin.len() as u32).to_le_bytes())?;
-            f.write_all(metin.as_bytes())?;
-            std::io::copy(&mut File::open(&ic)?, &mut f)?;
-            f.sync_all()?;
-            drop(f);
-            std::fs::rename(&tmp, hedef)
-        };
-        kap().map_err(|e| format!("Yedek yazılamadı: {e}"))
+        kap_yaz(a, &ic, hedef).map_err(|e| format!("Yedek yazılamadı: {e}"))
     };
     let r = yaz();
     let _ = varsa_sil(&ic);
-    let _ = varsa_sil(&tmp);
     r
+}
+/// Anahtar yuvalarını ve şifreli veritabanını tek dosyada birleştirir.
+fn kap_yaz(a: &AnahtarDosyasi, veritabani: &Path, hedef: &Path) -> std::io::Result<()> {
+    let tmp = ekli(hedef, ".tmp");
+    let metin = a.metin();
+    let yaz = || -> std::io::Result<()> {
+        let mut f = File::create(&tmp)?;
+        f.write_all(KAP_BASLIK)?;
+        f.write_all(&(metin.len() as u32).to_le_bytes())?;
+        f.write_all(metin.as_bytes())?;
+        std::io::copy(&mut File::open(veritabani)?, &mut f)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, hedef)
+    };
+    yaz().inspect_err(|_| {
+        let _ = varsa_sil(&tmp);
+    })
 }
 
 pub enum YedekTuru {
@@ -378,6 +441,29 @@ pub fn yedek_hazirla(
     r
 }
 
+/// Yarım kalmış değişimden kalan dosyayı geri yüklenebilir yedek olarak saklar: düzse `.db`,
+/// şifreliyse anahtar dosyasıyla birlikte `.masat`.
+fn kalinti_sakla(kaynak: &Path, anahtar: &Path, guvenlik: &Path, ad: &str) -> Sonuc<()> {
+    if !kaynak.exists() {
+        return Ok(());
+    }
+    let kok = guvenlik
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let hedef = |uzanti: &str| guvenlik.with_file_name(format!("{kok}{ad}.{uzanti}"));
+    let kapali = icerik(kaynak).map_err(|e| e.to_string())? == Icerik::Kapali;
+    match AnahtarDosyasi::oku(anahtar) {
+        Ok(a) if kapali => kap_yaz(&a, kaynak, &hedef("masat")).map_err(|e| e.to_string()),
+        _ => {
+            let h = hedef("db");
+            std::fs::copy(kaynak, &h)
+                .and_then(|_| diske_indir(&h))
+                .map_err(|e| e.to_string())
+        }
+    }
+}
+
 /// Yedeği asıl dosyanın yerine koyar. Önce şimdiki veriyi `guvenlik` dosyasına saklar: veritabanı
 /// açıksa yedeğini alır, hiç açılamadıysa dosyaları olduğu gibi kopyalar.
 ///
@@ -397,6 +483,14 @@ pub fn geri_yukle(
         _ => None,
     };
     let yeni_k = yeni_sifre.as_ref().map(|s| &s.1);
+    if db.gecici {
+        // Asıl dosya açılamadı: kayıtların sağlam kopyası kalıntılarda olabilir. Hazırlık
+        // `.yeni` dosyasını sildiği için önce saklanır.
+        for (ek, ad) in [(".eski", "_eski"), (".yeni", "_yeni")] {
+            kalinti_sakla(&ekli(yol, ek), &anahtar_yolu(yol), guvenlik, ad)
+                .map_err(|e| format!("Güvenlik yedeği alınamadı, geri yükleme yapılmadı: {e}"))?;
+        }
+    }
     yedek_hazirla(p, acan, yol, yeni_k).map_err(|e| format!("Geri yükleme yapılmadı: {e}"))?;
     let benimsenen = yeni_sifre.as_ref().filter(|_| sifre.is_none());
     let a = anahtar_yolu(yol);
@@ -414,7 +508,10 @@ pub fn geri_yukle(
                 (a, ".anahtar"),
             ] {
                 if kaynak.exists() {
-                    std::fs::copy(kaynak, ekli(guvenlik, ek)).map_err(|e| e.to_string())?;
+                    let hedef = ekli(guvenlik, ek);
+                    std::fs::copy(kaynak, &hedef)
+                        .and_then(|_| diske_indir(&hedef))
+                        .map_err(|e| e.to_string())?;
                 }
             }
         }
@@ -423,9 +520,19 @@ pub fn geri_yukle(
             None => Ok(()),
         }
     };
+    let anahtari_geri_koy = || {
+        for (icerik, p) in &eski_anahtar {
+            let _ = match icerik {
+                Some(b) => std::fs::write(p, b),
+                None => varsa_sil(p),
+            };
+        }
+    };
     if let Err(e) = sakla() {
         let _ = varsa_sil(&ekli(yol, ".yeni"));
-        if !db.gecici {
+        if db.gecici {
+            anahtari_geri_koy();
+        } else {
             if sifre.is_none() {
                 temizle(yol, false);
             }
@@ -438,34 +545,27 @@ pub fn geri_yukle(
     let gecici = db.gecici;
     // Dosyayı değiştirmeden önce bağlantıyı kapat (Windows açık dosyanın üzerine yazdırmaz).
     drop(std::mem::replace(db, Db::gecici()?));
-    let ac = || -> Sonuc<Db> {
-        yerine_koy(yol)?;
-        let d = Db::ac(yol, yeni_k)?;
-        d.yukle()?;
-        Ok(d)
-    };
-    match ac() {
+    match koy_ve_ac(yol, yeni_k) {
         Ok(d) => {
             *db = d;
             temizle(yol, yeni_sifre.is_some());
             Ok(yeni_sifre)
         }
         Err(e) => {
-            geri_al(yol);
             if gecici {
                 // Açılamayan dosya da anahtarı da ilk haliyle kalır.
                 let _ = varsa_sil(&ekli(yol, ".yeni"));
-                for (icerik, p) in eski_anahtar {
-                    let _ = match icerik {
-                        Some(b) => std::fs::write(p, b),
-                        None => varsa_sil(&p),
-                    };
-                }
+                anahtari_geri_koy();
             } else if let Ok(d) = Db::ac(yol, sifre.as_ref().map(|s| &s.1)) {
                 *db = d;
                 temizle(yol, sifre.is_some());
             }
-            Err(format!("Geri yükleme yapılamadı: {e}"))
+            let devam = if db.gecici && !gecici {
+                " Kayıtlarınız silinmedi; programı kapatıp yeniden açın."
+            } else {
+                ""
+            };
+            Err(format!("Geri yükleme yapılamadı: {e}{devam}"))
         }
     }
 }
