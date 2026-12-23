@@ -451,6 +451,10 @@ pub struct Db {
 
 impl Db {
     pub fn ac(yol: &Path, anahtar: Option<&VeriAnahtari>) -> Sonuc<Db> {
+        // SQLite boş dosyayı her anahtarla yeni veritabanı sayar; şifreli dosya boş olamaz.
+        if anahtar.is_some() && std::fs::metadata(yol).is_ok_and(|m| m.len() == 0) {
+            return Err("Veritabanı dosyası boş.".into());
+        }
         let c = baglan(yol, anahtar, false)?;
         surum_denetle(&c)?;
         c.execute_batch(

@@ -90,22 +90,27 @@ pub enum Acilis {
 pub fn baslangic(yol: &Path) -> Acilis {
     let (yeni, eski, anahtar) = (ekli(yol, ".yeni"), ekli(yol, ".eski"), anahtar_yolu(yol));
     let anahtar_var = anahtar.exists() || ekli(&anahtar, ".yedek").exists();
-    let bos = yol.exists() && icerik(yol).is_ok_and(|i| i == Icerik::Bos);
-    if bos && !anahtar_var && !yeni.exists() && !eski.exists() {
-        if crate::ekran::ayarlar::yedekler(yol).is_empty() {
-            return Acilis::Duz;
-        }
-        return Acilis::Sorun("Veritabanı dosyası (masat.db) boşalmış; içinde kayıt yok.".into());
-    }
-    if bos || !yol.exists() {
+    // Boş (0 bayt) dosyada kayıt yoktur; varlığı sağlam bir kopyayı gölgelememeli.
+    let dolu = |p: &Path| p.exists() && !icerik(p).is_ok_and(|i| i == Icerik::Bos);
+    if !dolu(yol) {
         // `.eski` ancak `.yeni` tamamlandıktan sonra oluşur.
-        let kaynak = match (yeni.exists(), eski.exists()) {
+        let kaynak = match (dolu(&yeni), eski.exists()) {
             (true, true) => &yeni,
-            (false, true) => &eski,
-            (false, false) if !anahtar_var => return Acilis::Yeni,
+            (false, true) if dolu(&eski) => &eski,
+            (false, false)
+                if !anahtar_var
+                    && !yeni.exists()
+                    && crate::ekran::ayarlar::yedekler(yol).is_empty() =>
+            {
+                return if yol.exists() {
+                    Acilis::Duz
+                } else {
+                    Acilis::Yeni
+                };
+            }
             _ => {
                 return Acilis::Sorun(
-                    "Veritabanı dosyası (masat.db) bulunamadı veya boş, ama önceki kullanımdan kalan dosyalar var."
+                    "Veritabanı dosyası (masat.db) bulunamadı veya boş, ama önceki kullanımdan kalan dosyalar ya da yedekler var."
                         .into(),
                 );
             }

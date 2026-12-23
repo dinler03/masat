@@ -2402,3 +2402,132 @@ fn acilamayan_yeni_dosyadan_donulur() {
     assert_eq!(ozet(&Db::ac(&yol, None).unwrap()), once);
     let _ = std::fs::remove_dir_all(&d);
 }
+/// Boşalmış veritabanından şifreli yedeğe dönülür; "kayıtlar güncel" denip boş açılmaz.
+#[test]
+fn bosalmis_dosyadan_yedege_donulur() {
+    use crate::ekran::kilit::{Cevap, yedekten};
+    let d = gecici_dizin("bosyedek");
+    let yol = d.join("masat.db");
+    let db = dosyada(&yol);
+    let once = ozet(&db);
+    let (a, k) = anahtarli();
+    let db = kasa_dosya::sifrele(db, &yol, &a, &k)
+        .map_err(|e| e.1)
+        .unwrap();
+    let yedek = d.join("y.masat");
+    kasa_dosya::yedek_yaz(&db, Some(&a), &yedek).unwrap();
+    drop(db);
+    for anahtar_var in [true, false] {
+        std::fs::write(&yol, "").unwrap();
+        if !anahtar_var {
+            for f in ["masat.anahtar", "masat.anahtar.yedek"] {
+                std::fs::remove_file(d.join(f)).unwrap();
+            }
+        }
+        assert!(Db::ac(&yol, Some(&k)).is_err());
+        let Cevap::Acildi(x) = yedekten(&yol, &yedek, "parola 123") else {
+            panic!()
+        };
+        assert_eq!(ozet(&x.db), once);
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+/// Anahtar dosyası sağlamsa yedekteki eski parola onun yerine geçmez.
+#[test]
+fn saglam_anahtarin_ustune_yazilmaz() {
+    use crate::ekran::kilit::{Cevap, yedekten};
+    let d = gecici_dizin("saglamanahtar");
+    let yol = d.join("masat.db");
+    let db = dosyada(&yol);
+    let (mut a, k) = anahtarli();
+    let db = kasa_dosya::sifrele(db, &yol, &a, &k)
+        .map_err(|e| e.1)
+        .unwrap();
+    let yedek = d.join("y.masat");
+    kasa_dosya::yedek_yaz(&db, Some(&a), &yedek).unwrap();
+    drop(db);
+    a.parola_yaz(1, "Yönetici", "yeni parola", &k, HIZLI)
+        .unwrap();
+    a.kaydet(&kasa_dosya::anahtar_yolu(&yol)).unwrap();
+    let Cevap::Acildi(x) = yedekten(&yol, &yedek, "parola 123") else {
+        panic!()
+    };
+    // Kullanıcının istediği yapılır: yedeğe dönülür, şimdiki dosya ve anahtarı saklanır.
+    assert!(x.mesaj.starts_with("Yedek geri yüklendi"), "{}", x.mesaj);
+    let sakli = dosyalar(&d.join("Yedekler"));
+    assert!(sakli.iter().any(|f| f.ends_with(".anahtar")), "{sakli:?}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+/// Açılışta görülebilecek bütün dosya birleşimleri: sağlam kopya varken boş veritabanı sessizce
+/// açılmaz ve açılış temizliği son sağlam kopyayı silmez.
+#[test]
+fn acilis_birlesimleri() {
+    let d = gecici_dizin("birlesim");
+    let duz = d.join("duz.db");
+    let db = dosyada(&duz);
+    let once = ozet(&db);
+    drop(db);
+    let (a, k) = anahtarli();
+    let sifreli = d.join("sifreli.db");
+    kasa_dosya::kopyala(&duz, None, &sifreli, Some(&k)).unwrap();
+    std::fs::rename(d.join("sifreli.db.yeni"), &sifreli).unwrap_or(());
+    let (duz, sifreli) = (
+        std::fs::read(&duz).unwrap(),
+        std::fs::read(&sifreli).unwrap(),
+    );
+    let turler: [Option<&[u8]>; 5] = [
+        None,
+        Some(b""),
+        Some(b"bozuk dosya, veritabani degil"),
+        Some(&duz),
+        Some(&sifreli),
+    ];
+    let saglam = |t: usize, anahtar: bool| t == 3 || (t == 4 && anahtar);
+    let mut hatalar = vec![];
+    for i in 0..5 * 5 * 5 * 2 * 2 {
+        let (asil, yeni, eski) = (i % 5, i / 5 % 5, i / 25 % 5);
+        let (anahtar, yedek) = (i / 125 % 2 == 1, i / 250 == 1);
+        let c = d.join(i.to_string());
+        std::fs::create_dir_all(c.join("Yedekler")).unwrap();
+        let yol = c.join("masat.db");
+        for (t, ad) in [
+            (asil, "masat.db"),
+            (yeni, "masat.db.yeni"),
+            (eski, "masat.db.eski"),
+        ] {
+            if let Some(b) = turler[t] {
+                std::fs::write(c.join(ad), b).unwrap();
+            }
+        }
+        if anahtar {
+            a.kaydet(&kasa_dosya::anahtar_yolu(&yol)).unwrap();
+        }
+        if yedek {
+            std::fs::write(c.join("Yedekler/y.db"), &duz).unwrap();
+        }
+        let vardi = [asil, yeni, eski].iter().any(|&t| saglam(t, anahtar));
+        let iz = vardi || yedek || anahtar;
+        let sifreli_mi = match kasa_dosya::baslangic(&yol) {
+            Acilis::Sorun(_) => {
+                let kaldi = ["masat.db", "masat.db.yeni", "masat.db.eski"]
+                    .iter()
+                    .filter_map(|f| std::fs::read(c.join(f)).ok())
+                    .any(|b| b == duz || (b == sifreli && anahtar));
+                if vardi && !kaldi {
+                    hatalar.push(format!("{asil}{yeni}{eski} {anahtar} {yedek}: kopya kayıp"));
+                }
+                continue;
+            }
+            Acilis::Sifreli(_) => true,
+            _ => false,
+        };
+        let Ok(db) = Db::ac(&yol, sifreli_mi.then_some(&k)) else {
+            continue;
+        };
+        if ozet(&db) != once && iz {
+            hatalar.push(format!("{asil}{yeni}{eski} {anahtar} {yedek}: boş açıldı"));
+        }
+    }
+    assert!(hatalar.is_empty(), "{}: {hatalar:#?}", hatalar.len());
+    let _ = std::fs::remove_dir_all(&d);
+}

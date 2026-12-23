@@ -432,7 +432,11 @@ pub fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
         Ok(YedekTuru::Sifreli(a)) => match yedek_anahtari(&a, parola) {
             Some(k) => {
                 // Yalnız anahtar dosyası kaybolduysa kayıtlar günceldir; eski yedeğe dönülmez.
-                if Db::ac(yol, Some(&k)).and_then(|d| d.yukle()).is_ok()
+                // Okunabilen bir anahtar dosyasının üzerine yazılmaz: parolası daha yeni olabilir.
+                let kayip = AnahtarDosyasi::oku(&kasa_dosya::anahtar_yolu(yol)).is_err();
+                if kayip
+                    && Db::yedek_denetle(yol, Some(&k)).is_ok()
+                    && Db::ac(yol, Some(&k)).and_then(|d| d.yukle()).is_ok()
                     && a.kaydet(&kasa_dosya::anahtar_yolu(yol)).is_ok()
                 {
                     return dosyayi_ac(
