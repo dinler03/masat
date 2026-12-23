@@ -23,8 +23,8 @@ body:
     id: surum
     attributes:
       label: Sürüm
-      description: Ayarlar → Hakkında bölümünde yazar.
-      placeholder: "1.0.0"
+      description: Sol menüdeki Hakkında penceresinde yazar.
+      placeholder: "1.6.0"
     validations:
       required: true
   - type: dropdown

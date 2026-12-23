@@ -146,7 +146,7 @@ Aynı bilgisayarı birkaç kişi sırayla kullanıyorsa **Ayarlar → Kullanıc�
 
 ## Kaynaktan derleme
 
-Gereken: [Rust](https://rustup.rs) 1.95 veya üzeri.
+Gereken: [Rust](https://rustup.rs) 1.95 veya üzeri, C derleyicisi, Perl ve (Linux'ta) make. Son üçü, şifreleme için kullanılan OpenSSL'i derler.
 
 ```bash
 git clone https://github.com/dinler03/masat.git

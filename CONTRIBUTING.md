@@ -13,7 +13,7 @@ Ekran görüntüsü veya örnek dosya paylaşırken gerçek müşteri adlarını
 
 ## Geliştirme ortamı
 
-Gereken: [Rust](https://rustup.rs) 1.95 veya üzeri.
+Gereken: [Rust](https://rustup.rs) 1.95 veya üzeri, C derleyicisi, Perl ve (Linux'ta) make. Son üçü, şifreleme için kullanılan OpenSSL'i derler.
 
 ```bash
 cargo run          # programı açar
@@ -46,7 +46,8 @@ Arayüzde değişiklik yaptıysanız, çekme isteğine ilgili ekranın önce/son
 - **Para ve stok mantığı:** stok ve bakiyeler hiçbir yerde saklanmaz, hareketlerden hesaplanır (`src/hesap.rs`). Bu kurallara dokunan her değişiklik `src/testler.rs` içinde test içermelidir.
 - **Sayı girişi:** kullanıcıdan gelen her sayı `util::sayi()` ile okunmalıdır. Bu fonksiyon geçersiz değerleri reddeder ve veri bozulmasını önler.
 - **Silme işlemleri:** kullanıcı onayı olmadan hiçbir kayıt silinmemelidir (`App::onayla`).
-- **PDF metni:** Latin-1 dışı karakterler (₺, emoji) PDF'te görünmez; "TL" kullanın.
+- **Yetki ve işlem kaydı:** veritabanına yazan her yeni işlem `src/db.rs` içinde yetkiyi denetlemeli ve aynı işlemde (transaction) işlem kaydına yazmalıdır. Yeni bir ekran veya düğme, `src/yetki.rs` içindeki rollere göre gösterilmelidir.
+- **PDF metni:** Türkçe harfler dışında Latin-1'de olmayan karakterler (₺, emoji) PDF'te `?` olarak çıkar; "TL" kullanın.
 - **Yeni rapor:** `src/rapor.rs` içine bir fonksiyon ve `src/ekran/raporlar.rs` içine bir satır eklemek yeterlidir; ekran, PDF ve Excel çıktısı aynı yapıdan üretilir.
 
 Kaynak kodun düzeni için README'deki [Kaynaktan derleme](README.md#kaynaktan-derleme) bölümüne bakın.
