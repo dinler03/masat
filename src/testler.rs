@@ -1896,3 +1896,292 @@ fn bozuk_kap_reddedilir() {
     assert_eq!(ozet(&db), once);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+// --- Kilit ve şifreleme ekranları: gerçek tuş olaylarıyla, penceresiz ---
+struct Sahne {
+    ctx: egui::Context,
+    olay: Vec<egui::Event>,
+}
+impl Sahne {
+    fn yeni() -> Self {
+        let ctx = egui::Context::default();
+        crate::ekran::stil(&ctx);
+        Sahne { ctx, olay: vec![] }
+    }
+    fn yaz(&mut self, s: &str) {
+        self.olay.push(egui::Event::Text(s.into()));
+    }
+    fn tus(&mut self, key: egui::Key) {
+        self.olay.push(egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        });
+    }
+    /// Bekleyen olayları tek tek karelere dağıtır, sonra `bitti` olana kadar çizer.
+    fn oyna(&mut self, mut ciz: impl FnMut(&mut egui::Ui) -> bool) {
+        let bas = std::time::Instant::now();
+        let mut olay = std::mem::take(&mut self.olay).into_iter();
+        let mut kare = 0;
+        loop {
+            let ri = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Default::default(),
+                    egui::vec2(1200.0, 750.0),
+                )),
+                // İlk iki karede alan odağı alır.
+                events: if kare < 2 {
+                    vec![]
+                } else {
+                    olay.next().into_iter().collect()
+                },
+                ..Default::default()
+            };
+            let mut tamam = false;
+            self.ctx
+                .run_ui(ri, |ui| tamam = ciz(ui))
+                .textures_delta
+                .clear();
+            kare += 1;
+            if tamam && olay.len() == 0 && kare > 3 {
+                return;
+            }
+            assert!(
+                bas.elapsed().as_secs() < 60,
+                "ekran beklenen duruma gelmedi"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+}
+/// Ayarlar'dan aç → kapat → yanlış ve doğru parola → kurtarma kodu → yedek → kaldır.
+#[test]
+fn sifreleme_ekranlari_bastan_sona() {
+    use crate::App;
+    use crate::ekran::{kilit, sifre};
+    use egui::Key::{Enter, Tab};
+    let d = gecici_dizin("ekran");
+    let yol = d.join("masat.db");
+    let db = dosyada(&yol);
+    let once = ozet(&db);
+    let mut app = App::kur(db, yol.clone(), None);
+    let mut s = Sahne::yeni();
+
+    // 1. Şifrelemeyi aç: parola iki kez, kod, kodun yeniden yazılması.
+    app.ayar.sifre = Some(sifre::Form::yeni(sifre::Tur::Ac));
+    s.yaz("kısa");
+    s.tus(Tab);
+    s.tus(Tab);
+    s.yaz("kısa");
+    s.tus(Enter);
+    let form = |app: &App| app.ayar.sifre.as_ref().map(|f| f.hata().to_string());
+    s.oyna(|ui| {
+        sifre::formlar(&mut app, ui.ctx());
+        form(&app).is_some_and(|h| h.contains("en az 8"))
+    });
+    app.ayar.sifre = Some(sifre::Form::yeni(sifre::Tur::Ac));
+    s.yaz("parola 123");
+    s.tus(Tab);
+    s.tus(Tab);
+    s.yaz("parola 123");
+    s.tus(Enter);
+    s.oyna(|ui| {
+        sifre::formlar(&mut app, ui.ctx());
+        app.ayar.sifre.as_ref().unwrap().kod().is_some()
+    });
+    let kod = app.ayar.sifre.as_ref().unwrap().kod().unwrap();
+    // Kod doğrulanmadan hiçbir dosya değişmez.
+    assert!(app.sifre.is_none());
+    assert!(matches!(kasa_dosya::baslangic(&yol), Acilis::Duz));
+    assert!(!kasa_dosya::anahtar_yolu(&yol).exists());
+    app.ayar.sifre.as_mut().unwrap().kod_yazildi();
+    s.yaz("yanlış");
+    s.tus(Enter);
+    s.oyna(|ui| {
+        sifre::formlar(&mut app, ui.ctx());
+        form(&app).is_some_and(|h| h.contains("aynı değil"))
+    });
+    app.ayar.sifre.as_mut().unwrap().kod_yazildi();
+    s.yaz(&kod.to_lowercase());
+    s.tus(Enter);
+    s.oyna(|ui| {
+        sifre::formlar(&mut app, ui.ctx());
+        app.ayar.sifre.is_none()
+    });
+    assert!(app.sifre.is_some());
+    assert_eq!(ozet(&app.db), once);
+    drop(app);
+
+    // 2. Kapanıp açılınca parola sorulur; yanlış parola açmaz.
+    let kilitli = || kilit::Durum::yeni(&yol, kasa_dosya::baslangic(&yol)).unwrap();
+    let mut k = kilitli();
+    let mut acilan = None;
+    s.yaz("yanlış parola");
+    s.tus(Enter);
+    s.oyna(|ui| {
+        acilan = kilit::goster(&mut k, ui);
+        k.hata() == "Parola yanlış."
+    });
+    assert!(acilan.is_none());
+    s.yaz("parola 123");
+    s.tus(Enter);
+    s.oyna(|ui| {
+        if acilan.is_none() {
+            acilan = kilit::goster(&mut k, ui);
+        }
+        acilan.is_some()
+    });
+    assert_eq!(ozet(&acilan.take().unwrap().db), once);
+
+    // 3. Parola unutuldu: kurtarma kodu ve yeni parola.
+    let mut k = kilitli();
+    k.kod_ekrani();
+    s.yaz(&kod);
+    s.tus(Enter);
+    s.oyna(|ui| {
+        acilan = kilit::goster(&mut k, ui);
+        k.yeni_parola_mi()
+    });
+    s.yaz("yepyeni parola");
+    s.tus(Tab);
+    s.tus(Tab);
+    s.yaz("yepyeni parola");
+    s.tus(Enter);
+    s.oyna(|ui| {
+        if acilan.is_none() {
+            acilan = kilit::goster(&mut k, ui);
+        }
+        acilan.is_some()
+    });
+    let a = acilan.take().unwrap();
+    let (dosya, _) = a.sifre.as_ref().unwrap();
+    assert!(dosya.parola_ac(1, "parola 123").is_none());
+    let mut app = App::kur(a.db, yol.clone(), a.sifre);
+
+    // 4. Geri yükleme (geçerli anahtarla, parola sorulmadan) ve şifrelemeyi kaldırma.
+    let yedek = d.join("Yedekler/y.masat");
+    kasa_dosya::yedek_yaz(&app.db, app.sifre.as_ref().map(|s| &s.0), &yedek).unwrap();
+    app.db
+        .cari(&Cari {
+            unvan: "Sonradan".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let ctx = s.ctx.clone();
+    sifre::yedek_yukle(&mut app, &ctx, &yedek);
+    s.oyna(|ui| {
+        sifre::formlar(&mut app, ui.ctx());
+        app.ayar.sifre.is_none()
+    });
+    assert_eq!(ozet(&app.db), once);
+    app.ayar.sifre = Some(sifre::Form::yeni(sifre::Tur::Kaldir));
+    s.yaz("parola 123");
+    s.tus(Enter);
+    s.oyna(|ui| {
+        sifre::formlar(&mut app, ui.ctx());
+        form(&app).is_some_and(|h| h.contains("yanlış"))
+    });
+    assert!(!app.db.gecici && app.sifre.is_some());
+    app.ayar.sifre = Some(sifre::Form::yeni(sifre::Tur::Kaldir));
+    s.yaz("yepyeni parola");
+    s.tus(Enter);
+    s.oyna(|ui| {
+        sifre::formlar(&mut app, ui.ctx());
+        app.ayar.sifre.is_none()
+    });
+    assert!(app.sifre.is_none());
+    assert_eq!(ozet(&app.db), once);
+    assert!(matches!(kasa_dosya::baslangic(&yol), Acilis::Duz));
+
+    // 5. Şifresiz programda şifreli yedek parolasını sorar.
+    sifre::yedek_yukle(&mut app, &ctx, &yedek);
+    s.yaz("yepyeni parola");
+    s.tus(Enter);
+    s.oyna(|ui| {
+        sifre::formlar(&mut app, ui.ctx());
+        app.ayar.sifre.is_none()
+    });
+    assert!(app.sifre.is_some());
+    assert_eq!(ozet(&app.db), once);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// `kesilen_donusturme` testinin öldürdüğü iş: dosyayı durmadan şifreler ve şifresini kaldırır.
+#[test]
+#[ignore = "kesilen_donusturme tarafından ayrı süreçte çalıştırılır"]
+fn kesme_isi() {
+    let Ok(yol) = std::env::var("MASAT_KESME") else {
+        return;
+    };
+    let yol = std::path::PathBuf::from(yol);
+    let (a, k) = anahtarli();
+    let mut db = Db::ac(&yol, None).unwrap();
+    std::fs::write(yol.with_file_name("basladi"), "").unwrap();
+    loop {
+        db = kasa_dosya::sifrele(db, &yol, &a, &k)
+            .map_err(|e| e.1)
+            .unwrap();
+        db = kasa_dosya::sifreyi_kaldir(db, &yol, &k)
+            .map_err(|e| e.1)
+            .unwrap();
+    }
+}
+/// Dönüştürme sırasında program zorla öldürülür (elektrik kesintisine benzer); kayıtlar hep durur.
+#[test]
+fn kesilen_donusturme() {
+    let d = gecici_dizin("kesme");
+    let yol = d.join("masat.db");
+    let db = dosyada(&yol);
+    for i in 0..300 {
+        db.cari(&Cari {
+            unvan: format!("Cari {i}"),
+            ..Default::default()
+        })
+        .unwrap();
+    }
+    let once = ozet(&db);
+    drop(db);
+    let mut gorulen = std::collections::BTreeMap::new();
+    for i in 0..40u64 {
+        let _ = std::fs::remove_file(d.join("basladi"));
+        let mut is = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "testler::kesme_isi", "--ignored"])
+            .env("MASAT_KESME", &yol)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let bas = std::time::Instant::now();
+        while !d.join("basladi").exists() {
+            assert!(bas.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        std::thread::sleep(std::time::Duration::from_micros(i * 2300 % 60_000));
+        assert!(is.try_wait().unwrap().is_none(), "iş kendiliğinden bitti");
+        is.kill().unwrap();
+        is.wait().unwrap();
+        *gorulen.entry(dosyalar(&d).join(" ")).or_insert(0) += 1;
+        let anahtar = match kasa_dosya::baslangic(&yol) {
+            Acilis::Duz => None,
+            Acilis::Sifreli(a) => Some(a.parola_ac(1, "parola 123").unwrap()),
+            Acilis::Sorun(e) => panic!("{i}: {e}"),
+            Acilis::Yeni => panic!("{i}: veritabanı yok"),
+        };
+        let db = Db::ac(&yol, anahtar.as_ref()).unwrap();
+        assert_eq!(ozet(&db), once, "{i}");
+        kasa_dosya::temizle(&yol, anahtar.is_some());
+        // Sonraki deneme düz dosyayla başlar.
+        if let Some(k) = anahtar {
+            drop(
+                kasa_dosya::sifreyi_kaldir(db, &yol, &k)
+                    .map_err(|e| e.1)
+                    .unwrap(),
+            );
+        }
+    }
+    println!("{gorulen:#?}");
+    let _ = std::fs::remove_dir_all(&d);
+}

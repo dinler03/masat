@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 dinler03
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#[allow(dead_code)]
 mod anahtar;
 mod db;
 #[cfg(debug_assertions)]
 mod demo;
 mod ekran;
 mod hesap;
-#[allow(dead_code)]
 mod kasa_dosya;
 mod pdf;
 mod rapor;
@@ -53,10 +51,58 @@ const EKRAN_SIRASI: [Ekran; 9] = [
 pub enum Onay {
     Sil(&'static str, i64),
     GeriYukle(PathBuf),
+    DuzYedekSil(Vec<PathBuf>),
+}
+
+/// Program ya parola ekranındadır ya da veritabanı açılmıştır.
+enum Kok {
+    Kilit(Box<kilit::Durum>),
+    Acik(Box<App>),
+}
+impl Kok {
+    fn new(cc: &eframe::CreationContext) -> Self {
+        stil(&cc.egui_ctx);
+        let dir = util::veri_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        util::klasoru_kilitle(&dir);
+        let yol = dir.join("masat.db");
+        match kilit::Durum::yeni(&yol, kasa_dosya::baslangic(&yol)) {
+            Some(k) => Kok::Kilit(Box::new(k)),
+            None => Kok::Acik(Box::new(App::duz_ac(yol))),
+        }
+    }
+}
+impl eframe::App for Kok {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let mesgul = match self {
+            Kok::Kilit(k) => k.mesgul(),
+            Kok::Acik(a) => a.ayar.sifre.as_ref().is_some_and(|f| f.mesgul()),
+        };
+        // Dosya değişirken pencere kapatılamaz (elektrik kesilse bile kayıtlar korunur).
+        if mesgul && ui.ctx().input(|i| i.viewport().close_requested()) {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        match self {
+            Kok::Acik(a) => a.ciz(ui),
+            Kok::Kilit(k) => {
+                if let Some(a) = kilit::goster(k, ui) {
+                    let mut app = App::kur(a.db, k.yol(), a.sifre);
+                    if !a.mesaj.is_empty() {
+                        app.bilgi(&a.mesaj);
+                    }
+                    *self = Kok::Acik(Box::new(app));
+                    ui.ctx().request_repaint();
+                }
+            }
+        }
+    }
 }
 
 pub struct App {
     pub db: Db,
+    /// Şifreleme açıksa anahtar yuvaları ve veri anahtarı.
+    pub sifre: kasa_dosya::Sifre,
     pub v: Veri,
     pub oz: Ozet,
     /// Veri her yeniden yüklendiğinde artar; önbellekler (ör. raporlar) bunu anahtar olarak kullanır.
@@ -69,6 +115,8 @@ pub struct App {
     pub hakkinda: bool,
     /// (kullanıcının Ctrl ve +/- ile seçtiği yakınlaştırma, programın en son uyguladığı)
     zum: (f32, f32),
+    /// Çizilen kare sayısı (ilk karelerde ölçek düzeltilir).
+    kare: u32,
     pub fat: fatura::Durum,
     pub cari: cari::Durum,
     pub stok: stok::Durum,
@@ -83,15 +131,14 @@ pub struct App {
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext) -> Self {
-        stil(&cc.egui_ctx);
-        let dir = util::veri_dir();
-        let _ = std::fs::create_dir_all(&dir);
-        util::klasoru_kilitle(&dir);
-        let yol = dir.join("masat.db");
+    /// Şifresiz (veya yeni) veritabanıyla açılış.
+    fn duz_ac(yol: PathBuf) -> Self {
         let mut ilk_mesaj = None;
-        let db = match Db::ac(&yol, None) {
-            Ok(d) => d,
+        let db = match Db::ac(&yol, None).and_then(|d| d.yukle().map(|_| d)) {
+            Ok(d) => {
+                kasa_dosya::temizle(&yol, false);
+                d
+            }
             Err(e) => {
                 ilk_mesaj = Some((
                     format!(
@@ -103,6 +150,13 @@ impl App {
                 Db::gecici().expect("bellek veritabanı")
             }
         };
+        let mut app = App::kur(db, yol, None);
+        if let Some((m, h)) = ilk_mesaj {
+            app.mesaj = Some((m, h, f64::MAX));
+        }
+        app
+    }
+    fn kur(db: Db, yol: PathBuf, sifre: kasa_dosya::Sifre) -> Self {
         #[cfg(debug_assertions)]
         let cekim = std::env::var("MASAT_EKRAN")
             .ok()
@@ -134,12 +188,14 @@ impl App {
             surum: 0,
             v,
             db,
+            sifre,
             yol,
             ekran: Ekran::Panel,
             mesaj: None,
             onay: None,
             hakkinda: false,
             zum: (1.0, 1.0),
+            kare: 0,
             fat: Default::default(),
             cari: Default::default(),
             stok: Default::default(),
@@ -153,9 +209,6 @@ impl App {
             cekim,
         };
         app.ayar.firma_yukle(&app.v.firma);
-        if let Some((m, h)) = ilk_mesaj {
-            app.mesaj = Some((m, h, f64::MAX));
-        }
         app
     }
     pub fn yenile(&mut self) {
@@ -236,13 +289,14 @@ impl App {
             Err(e) => self.hata(&format!("Dosya yazılamadı: {e}")),
         }
     }
-    fn onay_uygula(&mut self, o: Onay) {
+    fn onay_uygula(&mut self, ctx: &egui::Context, o: Onay) {
         match o {
             Onay::Sil(tablo, id) => {
                 let r = self.db.sil(tablo, id);
                 self.sonuc(r, "Silindi.");
             }
-            Onay::GeriYukle(p) => ayarlar::geri_yukle(self, &p),
+            Onay::GeriYukle(p) => sifre::yedek_yukle(self, ctx, &p),
+            Onay::DuzYedekSil(l) => ayarlar::duz_yedekleri_sil(self, &l),
         }
     }
     pub fn tema_sec(&mut self, koyu_tema: bool) {
@@ -354,6 +408,7 @@ impl App {
             || self.gider.acik()
             || self.evrak.acik()
             || self.personel.acik()
+            || self.ayar.acik()
     }
     /// Ekranlar EN_AZ_GENISLIK'e göre yerleştirilir; pencere daha darsa arayüz sığacak kadar küçültülür.
     /// Ölçek değiştiyse true döner (yeni ölçek sonraki karede geçerli olur).
@@ -469,14 +524,20 @@ fn menu_ogesi(ui: &mut egui::Ui, sec: &mut Ekran, e: Ekran, ad: &str) {
     }
 }
 
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+impl App {
+    fn ciz(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         tema_uygula(&ctx, self.v.ayar.koyu_tema);
         #[cfg(debug_assertions)]
         demo::adim(self, &ctx);
+        #[cfg(debug_assertions)]
+        if let Some(k) = self.cekim.as_mut().and_then(|c| c.kilit.as_mut()) {
+            kilit::goster(k, ui);
+            return;
+        }
+        self.kare = self.kare.saturating_add(1);
         // Açılışta yanlış ölçekle çizilen ilk kare tablo sütunlarını geniş bırakıyordu; o kare çizilmez.
-        if self.sigdir(&ctx) && ctx.cumulative_frame_nr() < 5 {
+        if self.sigdir(&ctx) && self.kare < 5 {
             ctx.request_repaint();
             return;
         }
@@ -515,6 +576,7 @@ impl eframe::App for App {
         finans::formlar(self, &ctx);
         evrak::formlar(self, &ctx);
         personel::formlar(self, &ctx);
+        sifre::formlar(self, &ctx);
         ayarlar::hakkinda(self, &ctx);
         // Silme onayı
         if let Some((soru, o)) = self.onay.clone() {
@@ -529,7 +591,7 @@ impl eframe::App for App {
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         if ui.add(birincil("Evet, devam et")).clicked() {
-                            self.onay_uygula(o.clone());
+                            self.onay_uygula(&ctx, o.clone());
                             kapat = true;
                         }
                         if ui.button("Vazgeç").clicked() {
@@ -604,5 +666,5 @@ fn main() -> eframe::Result {
             .with_icon(ikon()),
         ..Default::default()
     };
-    eframe::run_native("Masat", o, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+    eframe::run_native("Masat", o, Box::new(|cc| Ok(Box::new(Kok::new(cc)))))
 }

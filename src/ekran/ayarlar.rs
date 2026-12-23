@@ -2,38 +2,76 @@
 // Copyright (C) 2026 dinler03
 use super::*;
 use crate::db::Firma;
+use crate::kasa_dosya::{self, YedekTuru};
 use crate::{App, Onay};
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 pub struct Durum {
     f: Firma,
+    /// Açık şifreleme veya geri yükleme penceresi.
+    pub sifre: Option<sifre::Form>,
+    /// Şifresiz yedeklerin listesi; her karede dosyalar yeniden okunmasın diye tutulur.
+    duz: Option<Vec<PathBuf>>,
 }
 impl Durum {
+    pub fn acik(&self) -> bool {
+        self.sifre.is_some()
+    }
     pub fn firma_yukle(&mut self, f: &Firma) {
         self.f = f.clone();
+        self.duz = None;
     }
 }
 
-fn yedek_dir() -> PathBuf {
-    veri_dir().join("Yedekler")
+/// Yedekler klasörü veritabanının yanındadır.
+fn yedek_dir(yol: &Path) -> PathBuf {
+    yol.with_file_name("Yedekler")
 }
-fn yedek_yolu(ek: &str) -> PathBuf {
+/// Yeni yedeğin yolu; klasörü de hazırlar. Şifreli yedekler `.masat` uzantılıdır.
+pub fn yedek_yolu(yol: &Path, ek: &str, sifreli: bool) -> crate::db::Sonuc<PathBuf> {
+    std::fs::create_dir_all(yedek_dir(yol))
+        .map_err(|e| format!("Yedekler klasörü oluşturulamadı: {e}"))?;
     let s = simdi() + 3 * 3600;
     let g = gunden((s / 86400) as i64);
-    yedek_dir().join(format!(
-        "masat_{}_{:02}{:02}{:02}{ek}.db",
+    Ok(yedek_dir(yol).join(format!(
+        "masat_{}_{:02}{:02}{:02}{ek}.{}",
         g,
         (s % 86400) / 3600,
         (s % 3600) / 60,
-        s % 60
-    ))
+        s % 60,
+        if sifreli { "masat" } else { "db" }
+    )))
 }
-fn yedekler() -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(yedek_dir())
+pub fn dosya_adi_metni(p: &Path) -> String {
+    p.file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+/// Yedekler klasöründeki şifrelenmemiş yedekler.
+fn duz_yedekler(yol: &Path) -> Vec<PathBuf> {
+    yedekler(yol)
+        .into_iter()
+        .filter(|p| matches!(kasa_dosya::yedek_oku(p), Ok(YedekTuru::Duz)))
+        .collect()
+}
+pub fn duz_yedekleri_sil(app: &mut App, liste: &[PathBuf]) {
+    let kalan = liste
+        .iter()
+        .filter(|p| std::fs::remove_file(p).is_err())
+        .count();
+    app.ayar.duz = None;
+    if kalan > 0 {
+        app.hata(&format!("{kalan} yedek silinemedi."));
+    } else {
+        app.bilgi("Şifresiz yedekler silindi. USB bellekteki kopyaları da silmeyi unutmayın.");
+    }
+}
+pub fn yedekler(yol: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(yedek_dir(yol))
         .map(|d| {
             d.filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.extension().is_some_and(|e| e == "db"))
+                .filter(|p| p.extension().is_some_and(|e| e == "db" || e == "masat"))
                 .collect()
         })
         .unwrap_or_default();
@@ -121,6 +159,17 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     let mut vade_takibi = app.v.ayar.vade_takibi;
     let mut koyu_tema = app.v.ayar.koyu_tema;
     let mut geri: Option<PathBuf> = None;
+    let mut sifre_formu = None;
+    let sifreli = app.sifre.is_some();
+    let duz = if sifreli {
+        app.ayar
+            .duz
+            .get_or_insert_with(|| duz_yedekler(&app.yol))
+            .clone()
+    } else {
+        app.ayar.duz = None;
+        vec![]
+    };
     egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
         ui.set_max_width(ui.available_width() - 14.0); // kaydırma çubuğu yazıların üstüne gelmesin
         ui.columns(2, |c| {
@@ -179,6 +228,41 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 .color(palet().soluk),
             );
             ui.add_space(14.0);
+            alt_baslik(ui, "Şifreleme");
+            if sifreli {
+                ui.label(RichText::new("Açık. Veritabanı ve yeni yedekler şifreli; program parolayla açılır.").color(palet().yesil));
+                ui.horizontal_wrapped(|ui| {
+                    for (ad, t) in [
+                        ("Parolayı değiştir", sifre::Tur::ParolaDegistir),
+                        ("Yeni kurtarma kodu", sifre::Tur::YeniKod),
+                        ("Şifrelemeyi kaldır", sifre::Tur::Kaldir),
+                    ] {
+                        if ui.button(ad).clicked() {
+                            sifre_formu = Some(t);
+                        }
+                    }
+                });
+            } else {
+                ui.label(RichText::new("Kapalı. Bilgisayarınıza veya yedeklerinize erişen biri kayıtları okuyabilir.").color(palet().soluk));
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(!app.db.gecici, egui::Button::new("Şifrelemeyi aç")).clicked() {
+                        sifre_formu = Some(sifre::Tur::Ac);
+                    }
+                });
+            }
+            ui.label(RichText::new("PDF ve Excel dosyaları şifrelenmez.").small().color(palet().soluk));
+            if !duz.is_empty() {
+                ui.add_space(4.0);
+                ui.label(RichText::new(format!("{} eski yedek şifresiz duruyor:", duz.len())).color(palet().kirmizi));
+                for p in duz.iter().take(5) {
+                    ui.label(RichText::new(dosya_adi_metni(p)).small());
+                }
+                if duz.len() > 5 {
+                    ui.label(RichText::new(format!("ve {} dosya daha", duz.len() - 5)).small());
+                }
+                ui.horizontal(|ui| { if ui.button("Şifresiz yedekleri sil").clicked() { islem = 9; } });
+            }
+            ui.add_space(14.0);
             alt_baslik(ui, "Yedekleme");
             ui.label(RichText::new("Yedekler veri klasöründeki Yedekler dizinine kaydedilir. Düzenli olarak bir USB belleğe de kopyalayın.").color(palet().soluk));
             ui.horizontal(|ui| {
@@ -186,7 +270,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 if ui.button("Veri klasörünü aç").clicked() { islem = 3; }
             });
             ui.add_space(6.0);
-            let liste = yedekler();
+            let liste = yedekler(&app.yol);
             if liste.is_empty() { ui.label(RichText::new("Henüz yedek yok.").color(palet().soluk)); }
             for p in liste.iter().take(15) {
                 ui.horizontal(|ui| {
@@ -215,10 +299,12 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             app.sonuc(r, "Firma bilgileri kaydedildi.");
         }
         2 => {
-            let p = yedek_yolu("");
-            let _ = std::fs::create_dir_all(yedek_dir());
-            let r = app.db.yedekle(&p);
-            app.sonuc(r, &format!("Yedek alındı: {}", p.display()));
+            let r = yedek_yolu(&app.yol, "", sifreli).and_then(|p| {
+                kasa_dosya::yedek_yaz(&app.db, app.sifre.as_ref().map(|s| &s.0), &p).map(|_| p)
+            });
+            if let Some(p) = app.sonuc(r, "") {
+                app.bilgi(&format!("Yedek alındı: {}", p.display()));
+            }
         }
         3 => ac(&veri_dir()),
         4 => {
@@ -236,6 +322,10 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             );
         }
         5 => app.tema_sec(koyu_tema),
+        9 => app.onayla(
+            format!("Yedekler klasöründeki {} şifresiz yedek kalıcı olarak silinecek ve geri getirilemez. Önce \"Şimdi yedek al\" ile şifreli bir yedek almanız önerilir. USB bellekteki veya başka yerdeki kopyalar silinmez.", duz.len()),
+            Onay::DuzYedekSil(duz),
+        ),
         7 | 8 => lisans_goster(app, islem),
         #[cfg(target_os = "linux")]
         6 => match menuye_ekle(crate::IKON) {
@@ -244,25 +334,11 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         },
         _ => {}
     }
+    if let Some(t) = sifre_formu {
+        app.ayar.sifre = Some(sifre::Form::yeni(t));
+    }
     if let Some(p) = geri {
         app.onayla(format!("{} yedeği geri yüklenecek. Şu anki veriler bu yedekteki halleriyle değiştirilir (öncesinde otomatik bir güvenlik yedeği alınır).",
             p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()), Onay::GeriYukle(p));
-    }
-}
-
-pub fn geri_yukle(app: &mut App, p: &Path) {
-    let _ = std::fs::create_dir_all(yedek_dir());
-    let guvenlik = yedek_yolu(if app.db.gecici {
-        "_acilamayan"
-    } else {
-        "_geri_yukleme_oncesi"
-    });
-    let r = crate::kasa_dosya::geri_yukle(&mut app.db, &app.yol, p, &guvenlik, None, &None);
-    app.yenile();
-    let f = app.v.firma.clone();
-    app.ayar.firma_yukle(&f);
-    match r {
-        Ok(_) => app.bilgi("Yedek geri yüklendi."),
-        Err(e) => app.hata(&e),
     }
 }

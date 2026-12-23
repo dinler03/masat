@@ -418,10 +418,14 @@ pub fn doldur(d: &mut Db) -> Sonuc<()> {
 pub struct Cekim {
     pub dir: std::path::PathBuf,
     kare: u32,
+    basladi: std::time::Instant,
+    cekildi: bool,
     sira: usize,
+    /// Doluysa programın yerine kilit ekranı çizilir.
+    pub kilit: Option<crate::ekran::kilit::Durum>,
     bitti: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
-const SIRA: [(Ekran, &str); 20] = [
+const SIRA: [(Ekran, &str); 24] = [
     (Ekran::Panel, "1_panel"),
     (Ekran::Fatura, "2_fatura"),
     (Ekran::Fatura, "3_fatura_giris"),
@@ -442,6 +446,10 @@ const SIRA: [(Ekran, &str); 20] = [
     (Ekran::Personel, "15_personel_karti"),
     (Ekran::Personel, "16_personel_avans"),
     (Ekran::Personel, "17_maas_formu"),
+    (Ekran::Ayar, "18_sifreleme_ac"),
+    (Ekran::Ayar, "19_kurtarma_kodu"),
+    (Ekran::Ayar, "20_kilit"),
+    (Ekran::Ayar, "21_acilamadi"),
 ];
 /// Titreme testi (MASAT_TITREME): aynı ekranın art arda karelerdeki görüntüsü. Ad sonundaki sayı, çekilecek karedir.
 const TITREME: [(Ekran, &str); 11] = [
@@ -552,7 +560,10 @@ impl Cekim {
         Cekim {
             dir,
             kare: 0,
+            basladi: std::time::Instant::now(),
+            cekildi: false,
             sira: 0,
+            kilit: None,
             bitti: Default::default(),
         }
     }
@@ -578,6 +589,21 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
         .unwrap_or(45);
     c.kare += 1;
     let kare = c.kare;
+    if kare == 1 {
+        c.basladi = std::time::Instant::now();
+    }
+    // Arkada kalan pencere saniyede birkaç kare çizer; o zaman 45. kare beklenmez, süreye bakılır.
+    let gecti = c.basladi.elapsed().as_millis() > 1500;
+    let cek_kare = if !ad.starts_with("t_") && gecti && (22..45).contains(&kare) && !c.cekildi {
+        kare
+    } else {
+        cek_kare
+    };
+    if kare == 1 {
+        c.cekildi = false;
+    }
+    let cek = kare == cek_kare && !c.cekildi;
+    c.cekildi |= cek;
     let (yol, bitti) = (c.dir.join(format!("{ad}.png")), c.bitti.clone());
     let kucuk = std::env::var("MASAT_KUCUK").is_ok();
     if !kucuk && (ctx.pixels_per_point() - 1.0).abs() > 0.01 {
@@ -622,6 +648,15 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
             app.tema_sec(!app.v.ayar.koyu_tema);
         }
         app.hakkinda = ad == "12_hakkinda";
+        if ad == "18_sifreleme_ac" || ad == "19_kurtarma_kodu" {
+            app.personel = Default::default();
+            crate::ekran::sifre::cekim_formu(app, ad == "19_kurtarma_kodu");
+        }
+        if (ad == "20_kilit" || ad == "21_acilamadi")
+            && let Some(c) = &mut app.cekim
+        {
+            c.kilit = crate::ekran::kilit::cekim(ad == "21_acilamadi");
+        }
         if ad == "14_personel_raporu" {
             app.rap.personel_sec();
         }
@@ -679,7 +714,7 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
     if ad == "8d_evrak_enter" && kare == 10 {
         tus(egui::Key::Enter);
     }
-    if kare == cek_kare {
+    if cek {
         ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
             egui::ScreenshotCallback::new(move |img| {
                 let _ = png_yaz(&yol, img.size[0], img.size[1], &img.pixels);

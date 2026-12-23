@@ -7,9 +7,11 @@ pub mod cari;
 pub mod evrak;
 pub mod fatura;
 pub mod finans;
+pub mod kilit;
 pub mod panel;
 pub mod personel;
 pub mod raporlar;
+pub mod sifre;
 pub mod stok;
 
 use crate::rapor::Rapor;
@@ -880,6 +882,27 @@ pub fn metin(ui: &mut Ui, s: &mut String, w: f32, ipucu: &str) -> egui::Response
             .desired_width(w)
             .hint_text(ipucu),
     )
+}
+/// Parola kutusu; yanındaki düğme yazılanı gösterir.
+pub fn parola_alani(ui: &mut Ui, s: &mut String, w: f32) -> egui::Response {
+    ui.horizontal(|ui| {
+        let id = ui.scope_id().with("parola_goster");
+        let mut goster = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+        let r = ui.add(
+            egui::TextEdit::singleline(s)
+                .password(!goster)
+                .desired_width(w),
+        );
+        if ui
+            .small_button(if goster { "Gizle" } else { "Göster" })
+            .clicked()
+        {
+            goster = !goster;
+            ui.data_mut(|d| d.insert_temp(id, goster));
+        }
+        r
+    })
+    .inner
 }
 /// Form satırı: solda etiket, sağda alan (egui::Grid içinde).
 pub fn satir(ui: &mut Ui, etiket: &str, f: impl FnOnce(&mut Ui)) {
