@@ -66,6 +66,10 @@ pub fn duz_yedekleri_sil(app: &mut App, liste: &[PathBuf]) {
         })
         .count();
     app.ayar.duz = None;
+    let _ = app.db.olay(
+        "Şifresiz yedekler silindi",
+        &format!("{} dosya", liste.len() - kalan),
+    );
     if kalan > 0 {
         app.hata(&format!("{kalan} yedek silinemedi."));
     } else {

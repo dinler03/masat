@@ -50,7 +50,7 @@ impl Rol {
                 "Bütün kayıtları görür ve girer. Kullanıcılar, işlem kaydı, geri yükleme ve şifreleme kapalıdır."
             }
             Rol::Satis => {
-                "Satış ve satış iadesi faturası, cari kartı ve tahsilat girer. Alışları, maliyeti, kârı ve kasayı görmez, kayıt silemez."
+                "Satış ve satış iadesi faturası, cari kartı ve tahsilat girer. Alış faturalarını ve fiyatlarını, maliyeti, kârı ve kasayı görmez, kayıt silemez."
             }
         }
     }

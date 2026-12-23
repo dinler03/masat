@@ -2900,7 +2900,11 @@ fn islem_kaydi_tutulur() {
         assert_eq!(x.zaman.len(), 19);
     }
     assert!(k[0].ozet.contains("1.500,00 TL"), "{}", k[0].ozet);
-    assert!(k[1].ozet.contains("1.500,00 TL") && k[1].ozet.contains("1.000,00 TL"));
+    assert!(
+        k[1].ozet.contains("Toplam: 1.000,00 → 1.500,00"),
+        "{}",
+        k[1].ozet
+    );
     // Tarih aralığı, son günün tamamını kapsar.
     let gun = &k[0].zaman[..10];
     assert_eq!(d.islem_kayitlari(gun, gun).unwrap().len(), 3);
@@ -3541,4 +3545,296 @@ fn eski_1_5_dosyasi() {
     let o = db.oturum.clone().unwrap();
     assert!(o.ad == "Patron" && o.rol == Rol::Yonetici);
     assert_eq!(ozet(&db), beklenen);
+}
+
+// --- 1.6.0 inceleme bulguları ---
+/// Risk uyarısı, satış rolüne gösterilmeyen borcumuzu ele vermez.
+#[test]
+fn risk_uyarisi_borcu_gostermez() {
+    let (mut d, u, _, t, _) = kur();
+    let mut c = d.yukle().unwrap().cari(t).unwrap().clone();
+    c.risk = 1.0;
+    d.cari(&c).unwrap();
+    let f = d
+        .fatura(&Fatura {
+            no: "STF-0900".into(),
+            tur: Tur::Satis,
+            cari_id: Some(t),
+            tarih: "2026-01-05".into(),
+            vade: "2026-01-05".into(),
+            satirlar: vec![satir(u, 1.0, 100.0, 0.0)],
+            ..Default::default()
+        })
+        .unwrap();
+    let mut app = crate::App::kur(d, "yok.db".into(), None);
+    let b = app.oz.bakiye(t);
+    assert!(b < 0.0);
+    let ctx = Sahne::yeni().ctx;
+    let ciz = |app: &mut crate::App| {
+        crate::ekran::fatura::duzenle(app, f);
+        app.fat.ed.as_mut().unwrap().fiyat_yaz("1.000.000");
+        app.ekran = crate::Ekran::Fatura;
+        cizilen(&ctx, |ui| app.ciz(ui))
+    };
+    let gercek = para(b + 1_000_000.0 - 100.0);
+    let y = ciz(&mut app);
+    assert!(y.contains("Risk limiti aşılıyor") && y.contains(&gercek));
+    oturumlu(&mut app.db, Rol::Satis);
+    let s = ciz(&mut app);
+    assert!(s.contains("Risk limiti aşılıyor"));
+    assert!(!s.contains(&gercek));
+}
+/// Tedarikçiye yapılan ödeme, alacak gibi görünse de satış rolünün ana panelinde yer almaz.
+#[test]
+fn satis_panelinde_odeme_yok() {
+    let (d, _, _, _, kasa) = kur();
+    let c = d
+        .cari(&Cari {
+            unvan: "Avans Tedarik".into(),
+            tip: "Tedarikçi".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    d.fin(&Fin {
+        tarih: gun_ekle(&bugun(), -3),
+        tur: "Tediye".into(),
+        hesap_id: kasa,
+        cari_id: Some(c),
+        tutar: 543.21,
+        ..Default::default()
+    })
+    .unwrap();
+    let mut app = crate::App::kur(d, "yok.db".into(), None);
+    let ctx = Sahne::yeni().ctx;
+    let ciz = |app: &mut crate::App, e| {
+        app.ekran = e;
+        cizilen(&ctx, |ui| app.ciz(ui))
+    };
+    assert!(ciz(&mut app, crate::Ekran::Panel).contains("TDY-"));
+    oturumlu(&mut app.db, Rol::Satis);
+    assert!(!ciz(&mut app, crate::Ekran::Panel).contains("TDY-"));
+    // Cariler: alacak olarak bir kez görünür, "Vadesi geçen" sütununda görünmez.
+    let s = ciz(&mut app, crate::Ekran::Cari);
+    assert_eq!(s.lines().filter(|l| *l == "543,21").count(), 1);
+}
+/// İşlem kaydı hangi alanın nasıl değiştiğini yazar.
+#[test]
+fn kayit_degisen_alani_yazar() {
+    let (mut d, u, m, _, _) = kur();
+    oturumlu(&mut d, Rol::Yonetici);
+    let v = d.yukle().unwrap();
+    let son = |d: &Db| d.islem_kayitlari("", "").unwrap()[0].ozet.clone();
+    let mut x = v.urunler.iter().find(|x| x.id == u).unwrap().clone();
+    let eski = para(x.satis);
+    x.satis = 5.0;
+    d.urun(&x).unwrap();
+    assert!(
+        son(&d).contains(&format!("Satış fiyatı: {eski} → 5,00")),
+        "{}",
+        son(&d)
+    );
+    let mut c = v.cari(m).unwrap().clone();
+    c.risk += 1234.0;
+    c.tel = "0532 000 00 00".into();
+    d.cari(&c).unwrap();
+    assert!(
+        son(&d).contains("Risk limiti: ") && son(&d).contains("Telefon: "),
+        "{}",
+        son(&d)
+    );
+    let mut f = v
+        .faturalar
+        .iter()
+        .find(|f| f.tur == Tur::Satis)
+        .unwrap()
+        .clone();
+    f.tarih = "2026-03-04".into();
+    f.satirlar[0].fiyat += 1.0;
+    d.fatura(&f).unwrap();
+    let s = son(&d);
+    assert!(
+        s.contains("→ 04.03.2026") && s.contains("Kalemler: ") && s.contains("Toplam: "),
+        "{s}"
+    );
+    let mut firma = v.firma.clone();
+    firma.iban = "TR11".into();
+    d.firma(&firma).unwrap();
+    assert!(son(&d).contains("IBAN: boş → TR11"), "{}", son(&d));
+    // Hiçbir şey değişmediyse uydurma ayrıntı yazılmaz.
+    d.firma(&firma).unwrap();
+    assert!(!son(&d).contains('→'));
+    // Olmayan kayıt değiştirilemez, silinemez ve kayda geçmez.
+    let n = d.islem_kayitlari("", "").unwrap().len();
+    assert!(d.sil("cari", 99_999).is_err());
+    assert!(
+        d.cari(&Cari {
+            id: 99_999,
+            unvan: "Yok".into(),
+            ..Default::default()
+        })
+        .is_err()
+    );
+    assert_eq!(d.islem_kayitlari("", "").unwrap().len(), n);
+}
+/// Açık kalan "Yeni kurtarma kodu" penceresi, kilit ekranında yenilenen parolayı geri almaz.
+#[test]
+fn acik_kod_penceresi_parolayi_geri_almaz() {
+    use crate::ekran::sifre;
+    let (mut kok, mut s, yol) = acik_program("kod_penceresi");
+    let ctx = s.ctx.clone();
+    let app = kok.app.as_mut().unwrap();
+    app.ayar.sifre = Some(sifre::Form::yeni(sifre::Tur::YeniKod));
+    s.yaz("parola 123");
+    s.tus(egui::Key::Enter);
+    s.oyna(|ui| {
+        sifre::formlar(app, &ui.ctx().clone());
+        app.ayar.sifre.as_ref().unwrap().kod().is_some()
+    });
+    let kod = app.ayar.sifre.as_ref().unwrap().kod().unwrap();
+    kok.kilitle(&ctx, crate::Cikis::Kilitle);
+    let mut a = AnahtarDosyasi::oku(&kasa_dosya::anahtar_yolu(&yol)).unwrap();
+    let va = a.parola_ac(1, "parola 123").unwrap();
+    let mut db = Db::ac(&yol, Some(&va)).unwrap();
+    yetki::kurtar(&mut db, &mut a, &yol, 1, "yepyeni parola", &va, HIZLI).unwrap();
+    let acilan = crate::ekran::kilit::Acilan {
+        db,
+        sifre: Some((a, va)),
+        mesaj: String::new(),
+    };
+    kok.ac(&ctx, yol.clone(), acilan);
+    let app = kok.app.as_mut().unwrap();
+    if let Some(f) = &mut app.ayar.sifre {
+        f.kod_yazildi();
+        s.yaz(&kod);
+        s.tus(egui::Key::Enter);
+        s.oyna(|ui| {
+            sifre::formlar(app, &ui.ctx().clone());
+            app.ayar.sifre.is_none()
+        });
+    }
+    let a = AnahtarDosyasi::oku(&kasa_dosya::anahtar_yolu(&yol)).unwrap();
+    assert!(a.parola_ac(1, "yepyeni parola").is_some());
+    assert!(a.parola_ac(1, "parola 123").is_none());
+    sil_dizin(&yol);
+}
+/// Anahtar dosyası kaybolunca, şimdiki yöneticilerin parolasını içermeyen eski yedek benimsenmez.
+#[test]
+fn eski_yedegin_anahtari_yoneticiyi_disarida_birakmaz() {
+    use crate::ekran::kilit::{Cevap, Hata, yedekten};
+    let (yol, mut db, mut a, k) = coklu("eski_yuva");
+    let eski = yol.with_file_name("eski.masat");
+    kasa_dosya::yedek_yaz(&db, Some(&a), &eski).unwrap();
+    let sahip = kisi("Sahip", Rol::Yonetici);
+    let id =
+        yetki::kullanici_yaz(&db, &mut a, &yol, &sahip, Some("sahip parola"), &k, HIZLI).unwrap();
+    db.giris(id).unwrap();
+    yetki::kullanici_pasif(&db, &mut a, &yol, 1).unwrap();
+    let yeni = yol.with_file_name("yeni.masat");
+    kasa_dosya::yedek_yaz(&db, Some(&a), &yeni).unwrap();
+    drop(db);
+    let ay = kasa_dosya::anahtar_yolu(&yol);
+    for p in [ay.clone(), crate::anahtar::ekli(&ay, ".yedek")] {
+        std::fs::remove_file(p).unwrap();
+    }
+    let icerik = || ozet(&Db::ac(&yol, Some(&k)).unwrap());
+    let once = icerik();
+    let Cevap::Hata(Hata::Giris(e)) = yedekten(&yol, &eski, "parola 123") else {
+        panic!("eski yedek reddedilmeli");
+    };
+    assert!(e.contains("daha yeni"), "{e}");
+    assert!(!ay.exists() && icerik() == once);
+    assert!(icerik_kisi(&yol, &k) == 2, "kullanıcılar yerinde");
+    assert!(matches!(
+        yedekten(&yol, &yeni, "sahip parola"),
+        Cevap::Giris(..)
+    ));
+    sil_dizin(&yol);
+}
+fn icerik_kisi(yol: &std::path::Path, k: &VeriAnahtari) -> usize {
+    Db::ac(yol, Some(k)).unwrap().kullanicilar().unwrap().len()
+}
+/// Veritabanı geçici haldeyken geri yükleme kullanıcıları silmez.
+#[test]
+fn gecici_veritabani_kullanicilari_silmez() {
+    let (yol, db, a, k) = coklu("gecici_kul");
+    let yedek = yol.with_file_name("y.masat");
+    kasa_dosya::yedek_yaz(&db, Some(&a), &yedek).unwrap();
+    drop(db);
+    let mut g = Db::gecici().unwrap();
+    let s = Some((a, k.clone()));
+    let guvenlik = yol.with_file_name("g.masat");
+    assert!(kasa_dosya::geri_yukle(&mut g, &yol, &yedek, &guvenlik, Some(&k), &s).is_err());
+    assert!(Db::ac(&yol, Some(&k)).unwrap().kullanici_var().unwrap());
+    sil_dizin(&yol);
+}
+/// Kilit ekranından yedeğe dönülürse önceki formlar eski kayıtların üstünde açılmaz.
+#[test]
+fn acilamayan_dosyada_bekleyen_program_atilir() {
+    let (mut kok, mut s, yol) = acik_program("bekleyen");
+    let ctx = s.ctx.clone();
+    crate::ekran::cari::yeni_form(kok.app.as_mut().unwrap());
+    kok.kilitle(&ctx, crate::Cikis::Kilitle);
+    // Yarım form varken giriş ekranı uyarır.
+    assert!(kok.kilit.as_ref().unwrap().mesaj().contains("Patron"));
+    let k = kok.kilit.as_mut().unwrap();
+    k.sorun_goster("Dosya açılamadı.");
+    s.oyna(|ui| {
+        kok.kare(ui);
+        true
+    });
+    assert!(kok.kilit.is_some() && kok.app.is_none());
+    sil_dizin(&yol);
+}
+/// Kendi rolünü değiştiren yönetici yeniden giriş yapar; önceki yetkisiyle açtıkları kalmaz.
+#[test]
+fn kendi_rolu_degisince_yeniden_giris() {
+    use crate::ekran::kullanicilar;
+    let (mut kok, _, yol) = acik_program("kendi_rol");
+    let app = kok.app.as_mut().unwrap();
+    let (a, k) = app.sifre.as_mut().unwrap();
+    let ikinci = kisi("İkinci", Rol::Yonetici);
+    yetki::kullanici_yaz(&app.db, a, &yol, &ikinci, Some("ikinci parola"), k, HIZLI).unwrap();
+    let mut ben = app
+        .db
+        .kullanicilar()
+        .unwrap()
+        .into_iter()
+        .find(|k| k.id == 1)
+        .unwrap();
+    ben.ad = "Patron Bey".into();
+    kullanicilar::duzenle_uygula(app, &ben).unwrap();
+    assert!(app.cikis.is_none(), "yalnız ad değişti");
+    ben.rol = Rol::Satis;
+    kullanicilar::duzenle_uygula(app, &ben).unwrap();
+    assert!(matches!(app.cikis, Some(crate::Cikis::Giris(_))));
+    sil_dizin(&yol);
+}
+/// Dar pencerede küçülen arayüz, kullanıcı değişince o ölçekte takılı kalmaz.
+#[test]
+fn kullanici_degisince_olcek_korunur() {
+    let (mut kok, mut s, yol) = acik_program("olcek");
+    let ctx = s.ctx.clone();
+    let kare = |kok: &mut crate::Kok, en: f32| {
+        for _ in 0..3 {
+            let ri = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Default::default(),
+                    egui::vec2(en, 700.0) / ctx.zoom_factor(),
+                )),
+                ..Default::default()
+            };
+            let mut c = ctx.run_ui(ri, |ui| {
+                if let Some(a) = &mut kok.app {
+                    a.sigdir(ui.ctx());
+                }
+            });
+            c.textures_delta.clear();
+        }
+        ctx.zoom_factor()
+    };
+    assert!(kare(&mut kok, 1000.0) < 0.9);
+    kok.kilitle(&ctx, crate::Cikis::Kilitle);
+    gir(&mut kok, &mut s, 2, "ayşe parola");
+    assert!((kare(&mut kok, 1500.0) - 1.0).abs() < 0.01);
+    sil_dizin(&yol);
 }

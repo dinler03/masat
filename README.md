@@ -138,9 +138,10 @@ Aynı bilgisayarı birkaç kişi sırayla kullanıyorsa **Ayarlar → Kullanıc�
 | Firma bilgileri, genel ayarlar, yedek alma | ✓ | ✓ | |
 | Kullanıcılar, işlem kaydı, geri yükleme, şifreleme | ✓ | | |
 
-- Kullanıcıları açan kişi ilk yönetici olur; parolası ve kurtarma kodu değişmez. En fazla 31 kullanıcı tanımlanabilir.
-- Program boşta kalınca kilitlenir (başlangıçta 10 dakika; Ayarlar'dan değişir). Aynı kişi dönünce yarım formu yerindedir.
-- İşlem kaydı kimin, ne zaman, neyi eklediğini, değiştirdiğini veya sildiğini gösterir.
+- Kullanıcıları açan kişi ilk yönetici olur; parolası ve kurtarma kodu değişmez. Aynı anda en fazla 31 etkin kullanıcı olabilir.
+- Program boşta kalınca kilitlenir (başlangıçta 10 dakika; Ayarlar'dan değişir). Aynı kişi dönünce yarım formu yerindedir; arada başkası girerse kaydedilmemiş form silinir.
+- Satış rolü ürünün stok hareketlerinde alış tarihini ve miktarını görür; tedarikçiyi, faturayı ve fiyatı görmez.
+- İşlem kaydı kimin, ne zaman, neyi eklediğini, değiştirdiğini veya sildiğini gösterir; değişen alanların eski ve yeni hallerini de yazar.
 - Parolasını unutan kişiye yönetici geçici parola verir. Yönetici unutursa kurtarma kodunu kullanır.
 - Rollerin neyi korumadığı [SECURITY.md](SECURITY.md) dosyasında yazar.
 

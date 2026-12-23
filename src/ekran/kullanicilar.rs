@@ -259,6 +259,22 @@ fn kayit(app: &mut App, ui: &mut Ui) {
     }
 }
 
+/// Ad ve rol değişikliğini yazar.
+pub fn duzenle_uygula(app: &mut App, k2: &Kullanici) -> Sonuc<()> {
+    let Some((a, k)) = &mut app.sifre else {
+        return Err("Önce şifrelemeyi açın.".into());
+    };
+    yetki::kullanici_yaz(&app.db, a, &app.yol, k2, None, k, Kdf::GUCLU)?;
+    let rol = app.db.oturum.as_ref().map(|o| o.rol);
+    app.db.oturum_yenile()?;
+    if app.db.oturum.as_ref().map(|o| o.rol) != rol {
+        // Önceki yetkiyle açılmış fatura veya liste ekranda kalmasın.
+        app.cikis = Some(crate::Cikis::Giris(
+            "Rolünüz değişti; yeniden giriş yapın.".into(),
+        ));
+    }
+    Ok(())
+}
 fn uygula(app: &mut App, f: &Form) -> Sonuc<&'static str> {
     let Some((a, k)) = &mut app.sifre else {
         return Err("Önce şifrelemeyi açın.".into());
@@ -281,8 +297,7 @@ fn uygula(app: &mut App, f: &Form) -> Sonuc<&'static str> {
             Ok("Kullanıcı eklendi. Geçici parolayı kendisine söyleyin; ilk girişte değiştirecek.")
         }
         FormTuru::Duzenle => {
-            yaz(&f.k, None)?;
-            app.db.oturum_yenile()?;
+            duzenle_uygula(app, &f.k)?;
             Ok("Kullanıcı kaydedildi.")
         }
         FormTuru::Parola => {

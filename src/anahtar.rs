@@ -261,6 +261,14 @@ impl AnahtarDosyasi {
         }
         Ok(gruplu)
     }
+    /// Kurtarma kodunu başka bir kopyadan alır; parolalar bu dosyadaki halleriyle kalır.
+    pub fn kurtarma_al(&mut self, kaynak: &Self) {
+        for y in &kaynak.yuvalar {
+            if y.tur == YuvaTuru::Kurtarma {
+                self.koy(y.clone());
+            }
+        }
+    }
     pub fn parola_ac(&self, kimlik: i64, parola: &str) -> Option<VeriAnahtari> {
         self.yuvalar
             .iter()

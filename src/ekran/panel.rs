@@ -63,7 +63,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         // Belirsiz vadeli kalemler "vadesi gelen" sayılmaz.
         let mut k: Vec<AcikKalem> = tum_acik_kalemler(v)
             .into_iter()
-            .filter(|k| alis_gorur || !alis_belgesi(v, k))
+            .filter(|k| alis_gorur || !k.alis)
             .chain(if app.yapabilir(Yetki::EvrakYaz) {
                 evrak_kalemleri(v)
             } else {
@@ -295,10 +295,4 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     if let Some(e) = git {
         app.ekran = e;
     }
-}
-/// Alış iadesinden doğan alacak: satış rolü alış belgelerini görmez.
-fn alis_belgesi(v: &crate::db::Veri, k: &AcikKalem) -> bool {
-    v.faturalar
-        .iter()
-        .any(|f| f.cari_id == Some(k.cari_id) && f.no == k.belge && !f.tur.satis_mi())
 }

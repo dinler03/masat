@@ -8,9 +8,9 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ### Eklendi
 - Kullanıcılar (Ayarlar → Kullanıcıları aç): herkes kendi adı ve parolasıyla girer. İsteğe bağlıdır ve şifrelemenin açık olmasını gerektirir; açılmazsa program eskisi gibi tek kişiliktir.
-- Üç rol: Yönetici, Muhasebe ve Satış. Satış rolü alışları, maliyeti, kârı, kasayı ve borçları görmez, kayıt silemez.
-- İşlem kaydı: kimin, ne zaman, neyi eklediği, değiştirdiği veya sildiği. Yalnızca yönetici görür; PDF ve Excel olarak alınabilir.
-- Ekran kilidi: menüdeki "Kilitle" veya seçilen süre boyunca (5, 10, 30 dakika) boşta kalma. Aynı kişi dönünce yarım kalan formu yerindedir, başkası girerse görmez.
+- Üç rol: Yönetici, Muhasebe ve Satış. Satış rolü alış faturalarını ve fiyatlarını, maliyeti, kârı, kasayı ve borçları görmez, kayıt silemez.
+- İşlem kaydı: kimin, ne zaman, neyi eklediği, değiştirdiği veya sildiği; değişen alanların eski ve yeni halleriyle. Yalnızca yönetici görür; PDF ve Excel olarak alınabilir.
+- Ekran kilidi: menüdeki "Kilitle" veya seçilen süre boyunca (5, 10, 30 dakika) boşta kalma. Aynı kişi dönünce yarım kalan formu yerindedir, başkası girerse form silinir.
 - Yönetici parola sıfırlayabilir ve ayrılan kişiyi pasifleştirebilir. Geçici parolayla giren kişi önce kendi parolasını koyar.
 
 ### Değişti

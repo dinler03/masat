@@ -570,8 +570,8 @@ pub fn geri_yukle(
 ) -> Sonuc<Sifre> {
     if !db.gecici {
         db.izin(Yetki::GeriYukle)?;
-    } else if sifre.as_ref().is_some_and(|s| s.0.kullanicilar().len() > 1) {
-        // Kimlerin kullanıcı olduğu okunamıyor; açılış ekranı bu durumu yedekle birlikte çözer.
+    } else if sifre.is_some() {
+        // Kullanıcı tanımlı mı, okunamıyor; açılış ekranı bu durumu yedekle birlikte çözer.
         return Err(
             "Programı kapatıp yeniden açın; yedeğe açılış ekranından dönebilirsiniz.".into(),
         );

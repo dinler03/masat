@@ -80,7 +80,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     let gecikmis: std::collections::HashMap<i64, f64> = tum_acik_kalemler(v)
         .into_iter()
         .filter(|_| vadeli_takip)
-        .filter(|k| gecikme(&k.vade) > 0 && (alis_gorur || k.alacak))
+        .filter(|k| gecikme(&k.vade) > 0 && (alis_gorur || (k.alacak && !k.alis)))
         .fold(Default::default(), |mut m, k| {
             *m.entry(k.cari_id).or_default() += if k.alacak { k.kalan } else { -k.kalan };
             m

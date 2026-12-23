@@ -461,6 +461,58 @@ CREATE TABLE IF NOT EXISTS kullanici(id INTEGER PRIMARY KEY, ad TEXT NOT NULL UN
 CREATE TABLE IF NOT EXISTS islem_kaydi(id INTEGER PRIMARY KEY, zaman TEXT NOT NULL, kullanici TEXT NOT NULL, islem TEXT NOT NULL, tablo TEXT, kayit_id INTEGER, ozet TEXT);
 ";
 
+/// Sütunun işlem kaydında görünen adı.
+fn alan_adi(sutun: &str) -> &str {
+    match sutun {
+        "kod" => "Kod",
+        "barkod" => "Barkod",
+        "unvan" => "Unvan",
+        "ad" => "Ad",
+        "tip" => "Tip",
+        "vkn" => "VKN / TCKN",
+        "vd" => "Vergi dairesi",
+        "adres" => "Adres",
+        "tel" => "Telefon",
+        "eposta" => "E-posta",
+        "iban" => "IBAN",
+        "logo" => "Logo",
+        "vade_gun" => "Vade günü",
+        "risk" => "Risk limiti",
+        "kategori" => "Kategori",
+        "birim" => "Birim",
+        "kdv" => "KDV",
+        "alis" => "Alış fiyatı",
+        "satis" => "Satış fiyatı",
+        "min_stok" => "Minimum stok",
+        "tur" => "Tür",
+        "acilis" => "Açılış bakiyesi",
+        "no" => "No",
+        "cari_id" => "Cari",
+        "ciro_id" => "Ciro edilen",
+        "tarih" => "Tarih",
+        "vade" => "Vade",
+        "durum" => "Durum",
+        "durum_tarih" => "Durum tarihi",
+        "aciklama" => "Açıklama",
+        "hesap_id" => "Hesap",
+        "hedef_id" => "Hedef hesap",
+        "urun_id" => "Ürün",
+        "personel_id" => "Personel",
+        "tutar" => "Tutar",
+        "miktar" => "Miktar",
+        "maliyet" => "Maliyet",
+        "alinan" => "Yön",
+        "banka" => "Banka",
+        "borclu" => "Borçlu",
+        "gorev" => "Görev",
+        "giris" => "İşe giriş",
+        "cikis" => "Ayrılış",
+        "maas" => "Maaş",
+        "donem" => "Dönem",
+        _ => sutun,
+    }
+}
+
 pub struct Db {
     pub c: Connection,
     /// Asıl dosya açılamadığı için boş ve salt okunur bir bellek veritabanı kullanılıyor.
@@ -847,17 +899,114 @@ impl Db {
         m.extend(tutar.map(|t| format!("{} TL", para(t))));
         Ok(m.join(" · "))
     }
+    /// Kaydın bütün alanları, okunur ad ve değerleriyle; değişiklikten önce ve sonra karşılaştırılır.
+    fn alanlar(&self, tablo: &str, id: i64) -> Sonuc<Vec<(String, String)>> {
+        if id == 0 {
+            return Ok(vec![]);
+        }
+        let ad_bul = |tablo: &str, sutun: &str, id: i64| -> String {
+            self.c
+                .query_row(
+                    &format!("SELECT {sutun} FROM {tablo} WHERE id = ?"),
+                    [id],
+                    |r| r.get(0),
+                )
+                .unwrap_or_default()
+        };
+        let mut st = self
+            .c
+            .prepare(&format!("SELECT * FROM {tablo} WHERE id = ?"))
+            .map_err(h)?;
+        let adlar: Vec<String> = st.column_names().map(|s| s.to_string()).collect();
+        let mut l = st
+            .query_row([id], |r| {
+                let mut l = vec![];
+                for (i, ad) in adlar.iter().enumerate() {
+                    use rusqlite::types::ValueRef::*;
+                    let ham = match r.get_ref(i)? {
+                        Integer(n) => match ad.as_str() {
+                            "cari_id" | "ciro_id" => ad_bul("cari", "unvan", n),
+                            "hesap_id" | "hedef_id" => ad_bul("hesap", "ad", n),
+                            "urun_id" => ad_bul("urun", "ad", n),
+                            "personel_id" => ad_bul("personel", "ad", n),
+                            "alinan" => if n == 0 { "verilen" } else { "alınan" }.into(),
+                            _ => n.to_string(),
+                        },
+                        Real(x) if matches!(ad.as_str(), "miktar" | "min_stok" | "kdv") => {
+                            miktar(x)
+                        }
+                        Real(x) => para(x),
+                        Text(t) => {
+                            let t = String::from_utf8_lossy(t);
+                            match ad.as_str() {
+                                "tarih" | "vade" | "durum_tarih" | "giris" | "cikis" => {
+                                    crate::util::tarih(&t)
+                                }
+                                "tur" if tablo == "fatura" => Tur::coz(&t).kisa().into(),
+                                _ => t.into_owned(),
+                            }
+                        }
+                        _ => String::new(),
+                    };
+                    let ham = if ham.trim().is_empty() {
+                        "boş".into()
+                    } else {
+                        ham
+                    };
+                    l.push((alan_adi(ad).to_string(), ham));
+                }
+                Ok(l)
+            })
+            .optional()
+            .map_err(h)?
+            .ok_or("Kayıt bulunamadı; silinmiş olabilir.")?;
+        if tablo == "fatura" {
+            let mut st = self
+                .c
+                .prepare("SELECT u.ad, s.miktar, s.fiyat, s.isk, s.kdv FROM satir s JOIN urun u ON u.id = s.urun_id WHERE s.fatura_id = ? ORDER BY s.sira")
+                .map_err(h)?;
+            let satirlar = st
+                .query_map([id], |r| {
+                    let (m, f, isk, kdv): (f64, f64, f64, f64) =
+                        (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?);
+                    let mut s = format!("{} {} × {}", r.get::<_, String>(0)?, miktar(m), para(f));
+                    if isk != 0.0 {
+                        s += &format!(" -%{}", miktar(isk));
+                    }
+                    s += &format!(" KDV %{}", miktar(kdv));
+                    let t = m * f * (1.0 - isk / 100.0) * (1.0 + kdv / 100.0);
+                    Ok((s, t))
+                })
+                .map_err(h)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(h)?;
+            let toplam: f64 = satirlar.iter().map(|s| s.1).sum();
+            l.push(("Toplam".into(), para(toplam)));
+            let k: Vec<String> = satirlar.into_iter().map(|s| s.0).collect();
+            l.push(("Kalemler".into(), format!("[{}]", k.join("; "))));
+        }
+        Ok(l)
+    }
     /// Yazma ile işlem kaydını birlikte yapar. `id` 0 ise yeni kayıttır.
     fn yaz(&self, tablo: &str, id: i64, f: impl FnOnce() -> Sonuc<i64>) -> Sonuc<i64> {
         self.islemde(|| {
             if self.oturum.is_none() {
                 return f();
             }
-            let eski = self.ozetle(tablo, id)?;
+            let eski = self.alanlar(tablo, id)?;
             let yeni_id = f()?;
             let mut ozet = self.ozetle(tablo, yeni_id)?;
-            if id != 0 && !eski.is_empty() && eski != ozet {
-                ozet = format!("{ozet} (önceki: {eski})");
+            if id != 0 {
+                let fark: Vec<String> = eski
+                    .iter()
+                    .zip(&self.alanlar(tablo, id)?)
+                    .filter(|(e, y)| e.1 != y.1)
+                    .map(|(e, y)| format!("{}: {} → {}", e.0, e.1, y.1))
+                    .collect();
+                if !fark.is_empty() {
+                    let ara = if ozet.is_empty() { "" } else { " · " };
+                    ozet = format!("{ozet}{ara}{}", fark.join(", "));
+                }
             }
             let islem = if id == 0 { "Eklendi" } else { "Değiştirildi" };
             self.kayda_gec(islem, tablo, yeni_id, &ozet)?;
@@ -911,7 +1060,8 @@ impl Db {
         }
         self.islemde(|| {
             let ozet = self.ozetle(tablo, id)?;
-            self.c
+            let n = self
+                .c
                 .execute(&format!("DELETE FROM {tablo} WHERE id=?"), [id])
                 .map_err(|e| {
                     if e.to_string().contains("FOREIGN KEY") {
@@ -920,6 +1070,9 @@ impl Db {
                         h(e)
                     }
                 })?;
+            if n == 0 {
+                return Err("Kayıt bulunamadı; silinmiş olabilir.".into());
+            }
             self.kayda_gec("Silindi", tablo, id, &ozet)
         })
     }

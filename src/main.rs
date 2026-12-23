@@ -103,11 +103,17 @@ impl Kok {
         a.cikis = None;
         let Some((dosya, _)) = &a.sifre else { return };
         let kim = a.db.oturum.as_ref().map(|o| o.kullanici_id);
-        let mesaj = match &c {
-            Cikis::Kilitle => "",
-            Cikis::Giris(m) => m,
+        let mesaj = match (&c, &a.db.oturum) {
+            (Cikis::Giris(m), _) => m.clone(),
+            (_, Some(o)) if a.modal_var() || a.fat.ed.is_some() => format!(
+                "{} kaydedilmemiş bir form bıraktı. Başka biri girerse o form silinir.",
+                o.ad
+            ),
+            _ => String::new(),
         };
-        let k = kilit::Durum::giris(&a.yol, dosya.clone(), kim, mesaj);
+        // Dar pencere için küçültülen ölçek, sonraki kişinin seçimi sanılmasın.
+        ctx.set_zoom_factor(a.zum.0);
+        let k = kilit::Durum::giris(&a.yol, dosya.clone(), kim, &mesaj);
         self.kilit = Some(Box::new(k));
         if matches!(c, Cikis::Giris(_)) {
             self.app = None;
@@ -144,6 +150,11 @@ fn unut(ctx: &egui::Context) {
 }
 impl eframe::App for Kok {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.kare(ui);
+    }
+}
+impl Kok {
+    fn kare(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let mesgul = match (&self.kilit, &self.app) {
             (Some(k), _) => k.mesgul(),
@@ -158,6 +169,9 @@ impl eframe::App for Kok {
             if let Some(a) = kilit::goster(k, ui) {
                 let yol = k.yol();
                 self.ac(&ctx, yol, a);
+            } else if k.sorunlu() {
+                // Yedeğe dönülürse bekleyen formlar eski kayıtlara ait olurdu; dosya da serbest kalır.
+                self.app = None;
             }
         } else if let Some(a) = &mut self.app {
             // Çizmeden önce bakılır: uzun süre sonra gelen ilk fare hareketi ekranı göstermemeli.

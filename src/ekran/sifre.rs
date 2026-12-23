@@ -276,6 +276,13 @@ fn uygula(app: &mut App, ctx: &egui::Context, f: &mut Form) {
             }
             let yol = app.yol.clone();
             if t == Tur::YeniKod {
+                // Pencere açıkken ekran kilitlenip parola yenilenmiş olabilir: yalnız kod alınır.
+                let mut a = a;
+                if let Some((simdiki, _)) = &app.sifre {
+                    let mut s = simdiki.clone();
+                    s.kurtarma_al(&a);
+                    a = s;
+                }
                 match a.kaydet(&kasa_dosya::anahtar_yolu(&yol)) {
                     Ok(_) => {
                         app.sifre = Some((a, k));

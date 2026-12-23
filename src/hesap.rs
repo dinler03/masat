@@ -197,6 +197,8 @@ pub struct CariOlay {
     pub belge: String,
     pub aciklama: String,
     pub tutar: f64,
+    /// Alış tarafının hareketi (alış, ödeme, verilen veya ciro edilen evrak): satış rolüne kapalıdır.
+    pub alis: bool,
 }
 /// Cari hesap hareketleri. İşaret: + müşteri bize borçlanır (satış, tediye), - biz borçlanırız / tahsil ederiz.
 pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
@@ -204,6 +206,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
     for f in v.faturalar.iter().filter(|f| f.cari_id == Some(cid)) {
         let t = f.tur.yon() * f.toplam();
         o.push(CariOlay {
+            alis: !f.tur.satis_mi(),
             tarih: f.tarih.clone(),
             vade: f.vade.clone(),
             fatura_id: Some(f.id),
@@ -213,6 +216,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
         });
         if let Some(h) = f.hesap_id {
             o.push(CariOlay {
+                alis: !f.tur.satis_mi(),
                 tarih: f.tarih.clone(),
                 vade: f.tarih.clone(),
                 fatura_id: None,
@@ -234,6 +238,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
             format!("{}: {}", x.tur, x.aciklama)
         };
         o.push(CariOlay {
+            alis: x.tur != "Tahsilat",
             tarih: x.tarih.clone(),
             vade: x.tarih.clone(),
             fatura_id: None,
@@ -251,6 +256,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
         if e.cari_id == Some(cid) {
             if e.alinan {
                 o.push(CariOlay {
+                    alis: false,
                     tarih: e.tarih.clone(),
                     vade: e.tarih.clone(),
                     fatura_id: None,
@@ -260,6 +266,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
                 });
                 if e.durum == "Karşılıksız" || e.durum == "İade edildi" {
                     o.push(CariOlay {
+                        alis: false,
                         tarih: e.durum_tarih.clone(),
                         vade: e.durum_tarih.clone(),
                         fatura_id: None,
@@ -270,6 +277,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
                 }
             } else {
                 o.push(CariOlay {
+                    alis: true,
                     tarih: e.tarih.clone(),
                     vade: e.tarih.clone(),
                     fatura_id: None,
@@ -279,6 +287,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
                 });
                 if e.durum == "İade alındı" {
                     o.push(CariOlay {
+                        alis: true,
                         tarih: e.durum_tarih.clone(),
                         vade: e.durum_tarih.clone(),
                         fatura_id: None,
@@ -291,6 +300,7 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
         }
         if e.alinan && e.durum == "Ciro edildi" && e.ciro_id == Some(cid) {
             o.push(CariOlay {
+                alis: true,
                 tarih: e.durum_tarih.clone(),
                 vade: e.durum_tarih.clone(),
                 fatura_id: None,
@@ -323,6 +333,7 @@ pub fn evrak_kalemleri(v: &Veri) -> Vec<AcikKalem> {
         .iter()
         .filter(|e| e.acik())
         .map(|e| AcikKalem {
+            alis: !e.alinan,
             cari_id: e.cari_id.unwrap_or(0),
             vade: e.vade.clone(),
             belge: e.belge(),
@@ -502,6 +513,8 @@ pub struct AcikKalem {
     pub belge: String,
     pub kalan: f64,
     pub alacak: bool,
+    /// `CariOlay::alis`
+    pub alis: bool,
 }
 /// Ödenmemiş kalemler (FIFO): bakiye yönündeki belgelere karşı taraftaki ödemeler en eskiden başlayarak mahsup edilir.
 /// alacak = true: müşteri bize borçlu; false: biz tedarikçiye borçluyuz.
@@ -532,6 +545,7 @@ pub fn acik_kalemler(v: &Veri, cid: i64) -> Vec<AcikKalem> {
                 belge: k.belge.clone(),
                 kalan: t - d,
                 alacak,
+                alis: k.alis,
             });
         }
     }

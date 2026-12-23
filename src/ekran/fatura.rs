@@ -25,6 +25,12 @@ pub struct SatirEd {
     isk: String,
     kdv: f64,
 }
+#[cfg(test)]
+impl Editor {
+    pub fn fiyat_yaz(&mut self, s: &str) {
+        self.satirlar[0].fiyat = s.into();
+    }
+}
 #[derive(Clone, Default)]
 pub struct Editor {
     id: i64,
@@ -615,7 +621,8 @@ fn editor(app: &mut App, ui: &mut Ui) {
             );
         }
         if let Some(c) = e.cari.and_then(|c| v.cari(c)) {
-            let yeni_b = oz.bakiye(c.id)
+            // Satış rolünün gördüğü bakiyeyle hesaplanır; borcumuz uyarıdan da çıkarılamaz.
+            let yeni_b = app.gorunen_bakiye(c.id)
                 + if e.hesap.is_none() {
                     e.tur.yon() * (f.toplam() - eski_toplam(v, e.id))
                 } else {
@@ -624,7 +631,11 @@ fn editor(app: &mut App, ui: &mut Ui) {
             if c.risk > 0.0 && yeni_b > c.risk {
                 ui.colored_label(
                     palet().kirmizi,
-                    format!("Risk limiti aşılıyor: bakiye {} TL olacak.", para(yeni_b)),
+                    if app.alis_gorur() {
+                        format!("Risk limiti aşılıyor: bakiye {} TL olacak.", para(yeni_b))
+                    } else {
+                        "Risk limiti aşılıyor.".into()
+                    },
                 );
             }
         }
