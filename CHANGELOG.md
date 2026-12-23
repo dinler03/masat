@@ -4,9 +4,24 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
-## [1.6.0] - 2026-12-23
+## [1.4.0] - 2026-12-23
 
 ### Eklendi
+
+#### Personel
+- Personel ekranı (F6): personel kartı, aylık net maaş, avans, ödeme ve iade; personele kalan borç.
+- "Ayın maaşlarını yaz": çalışan personelin maaşlarını tek seferde yazar. Aynı ayın maaşı ikinci kez yazılamaz; işe giriş ve ayrılış ayında tutar 30 gün üzerinden önerilir ve değiştirilebilir.
+- Avans, ödeme ve iade makbuzu, personel ekstresi PDF'i ve "Personel durumu" raporu.
+- Maaşlar kâr/zarar ve gider raporunda ait oldukları ayın gideri olur. Avans ve ödemeler yalnızca kasa veya bankayı etkiler, ayrıca gider yazılmaz.
+
+#### Şifreleme
+- İsteğe bağlı şifreleme (Ayarlar → Şifreleme): veritabanı ve yeni yedekler şifrelenir, program her açılışta parola sorar. Kapalıyken program eskisi gibi çalışır.
+- Kurtarma kodu: şifreleme açılırken verilen 28 karakterlik kod, parola unutulduğunda kayıtları açar ve yeni parola belirletir. **Parola ve kurtarma kodu birlikte kaybolursa kayıtlar açılamaz.**
+- Parola değiştirme, yeni kurtarma kodu alma ve şifrelemeyi kaldırma.
+- Şifreli yedekler tek bir `.masat` dosyasıdır; başka bir bilgisayarda, alındıkları günkü parola veya kurtarma koduyla açılır. Eski `.db` yedekleri de geri yüklenebilir.
+- Şifreleme açıldıktan sonra kalan şifresiz yedekler listelenir ve onayla silinebilir.
+
+#### Kullanıcılar
 - Kullanıcılar (Ayarlar → Kullanıcıları aç): herkes kendi adı ve parolasıyla girer. İsteğe bağlıdır ve şifrelemenin açık olmasını gerektirir; açılmazsa program eskisi gibi tek kişiliktir.
 - Üç rol: Yönetici, Muhasebe ve Satış. Satış rolü alış faturalarını ve fiyatlarını, maliyeti, kârı, kasayı ve borçları görmez, kayıt silemez.
 - İşlem kaydı: kimin, ne zaman, neyi eklediği, değiştirdiği veya sildiği; değişen alanların eski ve yeni halleriyle. Yalnızca yönetici görür; PDF ve Excel olarak alınabilir.
@@ -14,44 +29,21 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Yönetici parola sıfırlayabilir ve ayrılan kişiyi pasifleştirebilir. Geçici parolayla giren kişi önce kendi parolasını koyar.
 
 ### Değişti
-- Geri yükleme bu bilgisayardaki kullanıcıları ve işlem kaydını eskiye döndürmez; geri yüklemeden sonra yeniden giriş yapılır.
-- Bu sürümle açılan veritabanı ve alınan yedekler daha eski Masat sürümlerinde açılmaz.
-
-### Düzeltildi
-- Yalnız anahtar dosyası kaybolduğunda anahtar yeniden yazılamazsa program artık eski yedeğe dönmez; kayıtların güncel olduğunu söyler ve yeniden denenmesini ister.
-- Yedek geri yükleme yarıda kalır veya başarısız olursa, veritabanına henüz işlenmemiş son kayıtlar da (`masat.db-wal`) veritabanıyla birlikte geri gelir.
-
-## [1.5.0] - 2026-12-23
-
-### Eklendi
-- İsteğe bağlı şifreleme (Ayarlar → Şifreleme): veritabanı ve yeni yedekler şifrelenir, program her açılışta parola sorar. Kapalıyken program eskisi gibi çalışır.
-- Kurtarma kodu: şifreleme açılırken verilen 28 karakterlik kod, parola unutulduğunda kayıtları açar ve yeni parola belirletir. **Parola ve kurtarma kodu birlikte kaybolursa kayıtlar açılamaz.**
-- Parola değiştirme, yeni kurtarma kodu alma ve şifrelemeyi kaldırma.
-- Şifreli yedekler tek bir `.masat` dosyasıdır; başka bir bilgisayarda, alındıkları günkü parola veya kurtarma koduyla açılır. Eski `.db` yedekleri de geri yüklenebilir.
-- Şifreleme açıldıktan sonra kalan şifresiz yedekler listelenir ve onayla silinebilir.
+- "Giderler"de "Personel" kategorisi SGK, yemek gibi masraflar içindir; maaş ve avans Personel ekranından girilir. Daha önce gider olarak girilmiş maaşlar olduğu gibi kalır.
+- Kullanıcılar tanımlıysa geri yükleme bu bilgisayardaki kullanıcıları ve işlem kaydını eskiye döndürmez; geri yüklemeden sonra yeniden giriş yapılır.
+- Daha yeni bir Masat sürümünün veritabanı veya yedeği açılmaz, programın güncellenmesi istenir.
+- Bu sürüme geçtikten sonra eski sürüme dönmeyin: 1.3.1 ve öncesi şifreli veritabanını ve `.masat` yedeklerini açamaz; şifresiz veritabanını uyarı vermeden açar ama personel kayıtlarını hesaba katmaz.
 
 ### Güvenlik
 - Şifreleme açılırken ve kaldırılırken kayıtlar önce yeni dosyaya yazılıp denetlenir, asıl dosya ondan sonra değişir. İşlem yarıda kesilirse program açılışta sağlam dosyayla devam eder.
 - Veritabanı veya anahtar dosyası kaybolduysa boş bir veritabanı oluşturulmaz; ne olduğu ve yedekten dönme yolu gösterilir.
 - Aynı veritabanını aynı anda yalnızca bir Masat penceresi açabilir; ikinci pencere uyarı gösterir.
-- Anahtar dosyası bozulursa yedek eşi kullanılır ve dosya onarılır. Anahtar dosyaları kaybolursa şifreli bir yedekten geri alınabilir; kayıtlar güncel halleriyle kalır.
-
-## [1.4.0] - 2026-12-23
-
-### Eklendi
-- Personel ekranı (F6): personel kartı, aylık net maaş, avans, ödeme ve iade; personele kalan borç.
-- "Ayın maaşlarını yaz": çalışan personelin maaşlarını tek seferde yazar. Aynı ayın maaşı ikinci kez yazılamaz; işe giriş ve ayrılış ayında tutar 30 gün üzerinden önerilir ve değiştirilebilir.
-- Avans, ödeme ve iade makbuzu, personel ekstresi PDF'i ve "Personel durumu" raporu.
-- Maaşlar kâr/zarar ve gider raporunda ait oldukları ayın gideri olur. Avans ve ödemeler yalnızca kasa veya bankayı etkiler, ayrıca gider yazılmaz.
-
-### Değişti
-- Daha yeni bir Masat sürümünün veritabanı veya yedeği açılmaz, programın güncellenmesi istenir.
-- "Giderler"de "Personel" kategorisi SGK, yemek gibi masraflar içindir; maaş ve avans Personel ekranından girilir. Daha önce gider olarak girilmiş maaşlar olduğu gibi kalır.
+- Anahtar dosyası bozulursa yedek eşi kullanılır ve dosya onarılır. Anahtar dosyaları kaybolursa şifreli bir yedekten geri alınabilir; kayıtlar güncel halleriyle kalır, anahtar yazılamazsa da eski yedeğe dönülmez.
 
 ### Düzeltildi
 - Veritabanı açılamadığında yedek geri yüklenirse, açılamayan dosya artık `Yedekler` klasöründe `_acilamayan` ekiyle saklanır; eskiden üzerine yazılıyordu.
 - Veritabanı açılamadığında kayıt girilemez; eskiden girilen kayıtlar program kapanınca kayboluyordu.
-- Geri yükleme sırasında kopyalama yarım kalırsa mevcut veritabanı bozulmaz.
+- Geri yükleme yarım kalır veya başarısız olursa mevcut veritabanı, henüz dosyaya işlenmemiş son kayıtlarıyla (`masat.db-wal`) birlikte korunur.
 - 31.02.2026 gibi takvimde olmayan tarihler kabul edilmez.
 
 ## [1.3.1] - 2026-12-17
@@ -161,9 +153,7 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.6.0...HEAD
-[1.6.0]: https://github.com/dinler03/masat/compare/v1.5.0...v1.6.0
-[1.5.0]: https://github.com/dinler03/masat/compare/v1.4.0...v1.5.0
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.4.0...HEAD
 [1.4.0]: https://github.com/dinler03/masat/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/dinler03/masat/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/dinler03/masat/compare/v1.2.1...v1.3.0

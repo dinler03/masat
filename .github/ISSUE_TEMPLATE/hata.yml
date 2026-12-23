@@ -24,7 +24,7 @@ body:
     attributes:
       label: Sürüm
       description: Sol menüdeki Hakkında penceresinde yazar.
-      placeholder: "1.6.0"
+      placeholder: "1.4.0"
     validations:
       required: true
   - type: dropdown

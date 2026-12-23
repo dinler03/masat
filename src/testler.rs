@@ -3525,11 +3525,12 @@ fn satis_ekraninda_gizli_bilgi_yok() {
         assert!(nerede.is_none(), "satışta görünüyor: {g} → {nerede:?}");
     }
 }
-/// 1.5.0'ın yazdığı şifreli veritabanı: `ESKI15=<klasör> cargo test eski_1_5_dosyasi -- --ignored`
+/// Kullanıcılar eklenmeden önceki kodun yazdığı şifreli veritabanı (deneme dosyayı değiştirir):
+/// `ESKI_SIFRELI=<klasör> cargo test eski_sifreli_dosya -- --ignored`
 #[test]
 #[ignore]
-fn eski_1_5_dosyasi() {
-    let yol = std::path::PathBuf::from(std::env::var("ESKI15").unwrap()).join("masat.db");
+fn eski_sifreli_dosya() {
+    let yol = std::path::PathBuf::from(std::env::var("ESKI_SIFRELI").unwrap()).join("masat.db");
     let mut a = AnahtarDosyasi::oku(&kasa_dosya::anahtar_yolu(&yol)).unwrap();
     let k = a.parola_ac(1, "parola 123").unwrap();
     let mut db = Db::ac(&yol, Some(&k)).unwrap();
@@ -3547,7 +3548,7 @@ fn eski_1_5_dosyasi() {
     assert_eq!(ozet(&db), beklenen);
 }
 
-// --- 1.6.0 inceleme bulguları ---
+// --- Kullanıcılar: inceleme bulguları ---
 /// Risk uyarısı, satış rolüne gösterilmeyen borcumuzu ele vermez.
 #[test]
 fn risk_uyarisi_borcu_gostermez() {
