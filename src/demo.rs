@@ -244,6 +244,18 @@ pub fn doldur(d: &mut Db) -> Sonuc<()> {
         None,
         vec![s(u[0], 25.0, 520.0, 1.0)],
     )?;
+    // Toptan alış ve satış: örnek işletme maaşları karşılayacak büyüklükte görünsün.
+    for (tur, cari, fiyat) in [(Tur::Alis, c[4], 400.0), (Tur::Satis, c[2], 560.0)] {
+        fat(
+            d,
+            tur,
+            Some(cari),
+            -45,
+            0,
+            Some(banka),
+            vec![s(u[1], 900.0, fiyat, 1.0)],
+        )?;
+    }
     d.fin(&Fin {
         tarih: g(-10),
         tur: "Tahsilat".into(),

@@ -41,6 +41,7 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Anahtar dosyası bozulursa yedek eşi kullanılır ve dosya onarılır. Anahtar dosyaları kaybolursa şifreli bir yedekten geri alınabilir; kayıtlar güncel halleriyle kalır, anahtar yazılamazsa da eski yedeğe dönülmez.
 
 ### Düzeltildi
+- Linux programı daha eski dağıtımlar için derlenir (glibc 2.28: Ubuntu 20.04, Debian 10, RHEL 8 ve sonrası); 1.3.1 yalnızca çok yeni dağıtımlarda açılıyordu.
 - Veritabanı açılamadığında yedek geri yüklenirse, açılamayan dosya artık `Yedekler` klasöründe `_acilamayan` ekiyle saklanır; eskiden üzerine yazılıyordu.
 - Veritabanı açılamadığında kayıt girilemez; eskiden girilen kayıtlar program kapanınca kayboluyordu.
 - Geri yükleme yarım kalır veya başarısız olursa mevcut veritabanı, henüz dosyaya işlenmemiş son kayıtlarıyla (`masat.db-wal`) birlikte korunur.

@@ -2,12 +2,15 @@
 
 # Masat
 
-**Mezbaha ve genel ticaret için çevrimdışı ön muhasebe programı.** Adını kasabın bıçak bileme çeliği *masat*tan alır. Fatura, cari hesap, stok, kasa-banka, çek-senet ve raporlar tek bir programda toplanır. Linux ve Windows'ta çalışır, kurulum ve internet gerektirmez; verileriniz yalnızca kendi bilgisayarınızda tutulur.
+<p align="center">
+  <a href="https://github.com/dinler03/masat/releases/latest/download/masat-linux"><img src="docs/dugmeler/indir-linux.svg" alt="Linux için indir" width="300" height="70"></a>
+  <a href="https://github.com/dinler03/masat/releases/latest/download/masat.exe"><img src="docs/dugmeler/indir-windows.svg" alt="Windows için indir" width="300" height="70"></a>
+</p>
+
+**Mezbaha ve genel ticaret için çevrimdışı ön muhasebe programı.** Adını kasabın bıçak bileme çeliği *masat*tan alır. Fatura, cari hesap, stok, kasa-banka, çek-senet, personel ve raporlar tek bir programda toplanır. Linux ve Windows'ta çalışır, kurulum ve internet gerektirmez; verileriniz yalnızca kendi bilgisayarınızda tutulur.
 
 [![Lisans: GPL v3](https://img.shields.io/badge/lisans-GPLv3-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)
-[![Windows için indir](https://img.shields.io/badge/%E2%AC%87%20indir-Windows-0078D6)](https://github.com/dinler03/masat/releases/latest/download/masat.exe)
-[![Linux için indir](https://img.shields.io/badge/%E2%AC%87%20indir-Linux-2EA44F)](https://github.com/dinler03/masat/releases/latest/download/masat-linux)
 ![Rust](https://img.shields.io/badge/Rust-2024-orange)
 
 > [!CAUTION]
@@ -58,6 +61,8 @@ Görüntüler örnek veriyle hazırlanmıştır.
 | ![Stok](docs/ekran/stok.png) | ![Çek ve senet](docs/ekran/cek-senet.png) |
 | **Personel** | **Raporlar** |
 | ![Personel](docs/ekran/personel.png) | ![Raporlar](docs/ekran/raporlar.png) |
+| **Giriş** (kullanıcılar açıksa) | **Kullanıcılar ve roller** |
+| ![Giriş](docs/ekran/giris.png) | ![Kullanıcılar](docs/ekran/kullanicilar.png) |
 
 Karanlık tema (sol menüden veya Ayarlar'dan açılır):
 
@@ -73,6 +78,8 @@ Hazır programları **[Releases](https://github.com/dinler03/masat/releases)** s
   chmod +x masat-linux
   ./masat-linux
   ```
+  1.4.0'dan itibaren Ubuntu 20.04, Linux Mint 20, Debian 10, Fedora 29, RHEL 8 ve daha yeni 64 bit (x86-64) dağıtımlar için derlenir; glibc 2.28 veya üstü gerekir. 1.3.1 ve öncesi yalnızca çok yeni dağıtımlarda açılır.
+
   Programı ikonuyla uygulama menüsünde görmek için **Ayarlar → Uygulama menüsüne ekle** düğmesine basın.
 
 Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; fatura, makbuz ve raporların üst bilgisinde görünür.

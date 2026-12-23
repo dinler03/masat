@@ -1,10 +1,11 @@
 name: Sürüm
 
 # "v1.2.0" gibi bir etiket gönderildiğinde Linux ve Windows programlarını derler
-# ve GitHub Releases sayfasına ekler.
+# ve GitHub Releases sayfasına ekler. Elle başlatılırsa yalnız derler, yayımlamaz.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,26 +14,40 @@ jobs:
   derle:
     name: Derle (${{ matrix.ad }})
     runs-on: ${{ matrix.os }}
+    # Linux programı derlendiği sistemden daha eski dağıtımlarda açılmaz. Bu kap glibc 2.28
+    # kullanır: Ubuntu 20.04, Debian 10, RHEL 8 ve sonrası.
+    container: ${{ matrix.kap }}
     strategy:
       matrix:
         include:
           - os: ubuntu-latest
+            kap: quay.io/pypa/manylinux_2_28_x86_64
             ad: masat-linux
             kaynak: target/release/masat
           - os: windows-latest
+            kap: ""
             ad: masat.exe
             kaynak: target/release/masat.exe
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
       - name: Linux paketleri
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev
+        run: dnf install -y perl-core libxkbcommon-devel wayland-devel
+      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.ad }}
       - name: Testler
-        run: cargo test
+        run: cargo test --locked
       - name: Derleme
-        run: cargo build --release
+        run: cargo build --release --locked
+      - name: Eski dağıtımlarda açılır mı?
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          enust=$(objdump -T target/release/masat | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 1)
+          echo "Gereken en yeni glibc: $enust"
+          [ "$(printf '%s\n' "$enust" GLIBC_2.28 | sort -V | tail -n 1)" = GLIBC_2.28 ]
       - name: Dosyayı hazırla
         shell: bash
         run: mkdir -p cikti && cp "${{ matrix.kaynak }}" "cikti/${{ matrix.ad }}"
@@ -43,6 +58,7 @@ jobs:
 
   yayinla:
     name: Sürümü yayımla
+    if: startsWith(github.ref, 'refs/tags/')
     needs: derle
     runs-on: ubuntu-latest
     steps:
