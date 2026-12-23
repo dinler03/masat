@@ -365,6 +365,53 @@ pub fn doldur(d: &mut Db) -> Sonuc<()> {
         hesap_id: kasa,
         ..Default::default()
     })?;
+    // Personel: geçen ayın maaşı yazılmış; biri ayrılmış.
+    let gecen = gun_ekle(&format!("{}-01", &b[..7]), -1);
+    for (ad, gorev, maas, cikis, avans, odeme) in [
+        ("Ahmet Yılmaz", "Kasap", 42000.0, "", 5000.0, 30000.0),
+        ("Şükrü Çağlar", "Şoför", 36000.0, "", 0.0, 36000.0),
+        (
+            "Hüseyin Öz",
+            "Kesim ustası",
+            45000.0,
+            gecen.as_str(),
+            6000.0,
+            39000.0,
+        ),
+    ] {
+        let p = d.personel(&Personel {
+            ad: ad.into(),
+            gorev: gorev.into(),
+            tel: "0532 000 00 00".into(),
+            giris: gun_ekle(&gecen, -400),
+            cikis: cikis.into(),
+            maas,
+            ..Default::default()
+        })?;
+        let yaz = |tur: &str, tarih: &str, tutar: f64, aciklama: &str| {
+            if tutar == 0.0 {
+                return Ok(0);
+            }
+            let maas = tur == "Maaş";
+            d.personel_hareket(&PersonelHareket {
+                personel_id: p,
+                tur: tur.into(),
+                tarih: tarih.into(),
+                donem: if maas {
+                    gecen[..7].into()
+                } else {
+                    String::new()
+                },
+                tutar,
+                hesap_id: (!maas).then_some(banka),
+                aciklama: aciklama.into(),
+                ..Default::default()
+            })
+        };
+        yaz("Avans", &gun_ekle(&gecen, -12), avans, "Elden")?;
+        yaz("Maaş", &gecen, maas, "")?;
+        yaz("Ödeme", &gun_ekle(&gecen, 1), odeme, "Havale")?;
+    }
     Ok(())
 }
 
@@ -374,7 +421,7 @@ pub struct Cekim {
     sira: usize,
     bitti: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
-const SIRA: [(Ekran, &str); 15] = [
+const SIRA: [(Ekran, &str); 20] = [
     (Ekran::Panel, "1_panel"),
     (Ekran::Fatura, "2_fatura"),
     (Ekran::Fatura, "3_fatura_giris"),
@@ -390,6 +437,11 @@ const SIRA: [(Ekran, &str); 15] = [
     (Ekran::Kasa, "10_tahsilat"),
     (Ekran::Ayar, "11_tema_degisti"),
     (Ekran::Panel, "12_hakkinda"),
+    (Ekran::Personel, "13_personel"),
+    (Ekran::Rapor, "14_personel_raporu"),
+    (Ekran::Personel, "15_personel_karti"),
+    (Ekran::Personel, "16_personel_avans"),
+    (Ekran::Personel, "17_maas_formu"),
 ];
 /// Titreme testi (MASAT_TITREME): aynı ekranın art arda karelerdeki görüntüsü. Ad sonundaki sayı, çekilecek karedir.
 const TITREME: [(Ekran, &str); 11] = [
@@ -570,6 +622,15 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
             app.tema_sec(!app.v.ayar.koyu_tema);
         }
         app.hakkinda = ad == "12_hakkinda";
+        if ad == "14_personel_raporu" {
+            app.rap.personel_sec();
+        }
+        if let Some(n) = ["15_personel_karti", "16_personel_avans", "17_maas_formu"]
+            .iter()
+            .position(|x| *x == ad)
+        {
+            crate::ekran::personel::cekim_formu(app, n);
+        }
         if ad == "t_uzun_fatura_45" {
             if let Some(id) = app
                 .v

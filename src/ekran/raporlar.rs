@@ -13,6 +13,13 @@ pub struct Durum {
     /// Son hesaplanan rapor; rapor türü, tarih aralığı, ürün ve veri sürümü değişmedikçe yeniden hesaplanmaz.
     onbellek: Option<(Anahtar, rapor::Rapor, Option<rapor::KarOzet>)>,
 }
+#[cfg(debug_assertions)]
+impl Durum {
+    /// Ekran görüntüsü kipi: "Personel durumu" raporunu açar.
+    pub fn personel_sec(&mut self) {
+        self.tur = 10;
+    }
+}
 type Anahtar = (usize, String, String, Option<i64>, u64);
 
 /// Vade takibi kapalıyken gizlenen raporlar (yaşlandırma).
@@ -20,7 +27,7 @@ fn vadeye_bagli(i: usize) -> bool {
     matches!(i, 4 | 5)
 }
 
-const TURLER: [(&str, &str); 10] = [
+const TURLER: [(&str, &str); 11] = [
     ("Kâr / zarar", "Satış"),
     ("KDV raporu", "Satış"),
     ("Ürün bazında satışlar", "Satış"),
@@ -31,6 +38,7 @@ const TURLER: [(&str, &str); 10] = [
     ("Stok hareketleri", "Stok"),
     ("Çek ve senet", "Finans"),
     ("Gider raporu", "Finans"),
+    ("Personel durumu", "Finans"),
 ];
 
 pub fn goster(app: &mut App, ui: &mut Ui) {
@@ -112,7 +120,8 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                     6 => (rapor::stok_durum(v, &app.oz), None),
                     7 => (rapor::stok_ekstre(v, app.rap.urun, &bas, &bit), None),
                     8 => (rapor::evrak_listesi(v, None, true), None),
-                    _ => (rapor::gider_raporu(v, &bas, &bit), None),
+                    9 => (rapor::gider_raporu(v, &bas, &bit), None),
+                    _ => (rapor::personel_durum(v, &bas, &bit), None),
                 };
                 app.rap.onbellek = Some((anahtar, r, oz));
             }

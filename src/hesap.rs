@@ -13,6 +13,8 @@ pub struct Ozet {
     pub stok: HashMap<i64, (f64, f64)>,
     pub cari: HashMap<i64, f64>,
     pub hesap: HashMap<i64, f64>,
+    /// personel -> kalan (+ personele borcumuz var).
+    pub personel: HashMap<i64, f64>,
 }
 impl Ozet {
     pub fn hesapla(v: &Veri) -> Ozet {
@@ -28,7 +30,17 @@ impl Ozet {
                 x.acilis + hesap_olaylar(v, x.id).iter().map(|o| o.tutar).sum::<f64>(),
             );
         }
-        Ozet { stok, cari, hesap }
+        let mut personel = HashMap::new();
+        for p in &v.personeller {
+            let kalan = personel_olaylar(v, p.id).iter().map(|o| o.tutar).sum();
+            personel.insert(p.id, kalan);
+        }
+        Ozet {
+            stok,
+            cari,
+            hesap,
+            personel,
+        }
     }
     pub fn miktar(&self, u: i64) -> f64 {
         self.stok.get(&u).map_or(0.0, |x| x.0)
@@ -46,6 +58,9 @@ impl Ozet {
     }
     pub fn kasa(&self, h: i64) -> f64 {
         self.hesap.get(&h).copied().unwrap_or(0.0)
+    }
+    pub fn personel_kalan(&self, p: i64) -> f64 {
+        self.personel.get(&p).copied().unwrap_or(0.0)
     }
 }
 
@@ -367,8 +382,99 @@ pub fn hesap_olaylar(v: &Veri, hid: i64) -> Vec<HesapOlay> {
             tutar: -g.tutar,
         });
     }
+    for x in v
+        .personel_hareketleri
+        .iter()
+        .filter(|x| x.hesap_id == Some(hid))
+    {
+        let (tur, yon) = match x.tur.as_str() {
+            "Avans" => ("Personel avansı", -1.0),
+            "Ödeme" => ("Personel ödemesi", -1.0),
+            "İade" => ("Personel iadesi", 1.0),
+            _ => continue,
+        };
+        o.push(HesapOlay {
+            tarih: x.tarih.clone(),
+            tur: tur.into(),
+            aciklama: ekle_aciklama(v.personel_ad(x.personel_id), &x.aciklama),
+            tutar: yon * x.tutar,
+        });
+    }
     o.sort_by(|a, b| a.tarih.cmp(&b.tarih));
     o
+}
+fn ekle_aciklama(ad: String, aciklama: &str) -> String {
+    if aciklama.is_empty() {
+        ad
+    } else {
+        format!("{ad} · {aciklama}")
+    }
+}
+
+pub struct PersonelOlay {
+    pub id: i64,
+    pub tarih: String,
+    pub tur: String,
+    pub aciklama: String,
+    /// + personele borcumuz artar (maaş, iade), - azalır (avans, ödeme).
+    pub tutar: f64,
+}
+/// Maaş, girildiği günde değil ait olduğu ayın son gününde yer alır.
+pub fn personel_olaylar(v: &Veri, pid: i64) -> Vec<PersonelOlay> {
+    let mut o: Vec<PersonelOlay> = v
+        .personel_hareketleri
+        .iter()
+        .filter(|x| x.personel_id == pid)
+        .map(|x| {
+            let maas = x.tur == "Maaş";
+            PersonelOlay {
+                id: x.id,
+                tarih: if maas {
+                    ay_sonu(&x.donem)
+                } else {
+                    x.tarih.clone()
+                },
+                tur: x.tur.clone(),
+                aciklama: if maas {
+                    ekle_aciklama(ay_adi(&x.donem), &x.aciklama)
+                } else {
+                    x.aciklama.clone()
+                },
+                tutar: if maas || x.tur == "İade" {
+                    x.tutar
+                } else {
+                    -x.tutar
+                },
+            }
+        })
+        .collect();
+    o.sort_by(|a, b| a.tarih.cmp(&b.tarih).then(a.id.cmp(&b.id)));
+    o
+}
+/// Aralıktaki maaşlar (adet, tutar). Avans ve ödeme gider değildir; yalnız maaş gider sayılır.
+pub fn maas_gideri(v: &Veri, bas: &str, bit: &str) -> (u32, f64) {
+    v.personel_hareketleri
+        .iter()
+        .filter(|x| x.tur == "Maaş" && aralikta(&ay_sonu(&x.donem), bas, bit))
+        .fold((0, 0.0), |(n, t), x| (n + 1, t + x.tutar))
+}
+/// Ayın önerilen maaşı: ay boyunca çalıştıysa tamamı, giriş veya çıkış ayında 30 gün üzerinden pay.
+pub fn onerilen_maas(p: &Personel, donem: &str) -> f64 {
+    let (ilk, son) = (format!("{donem}-01"), ay_sonu(donem));
+    let bas = p.giris.as_str().max(&ilk);
+    let bit = if p.cikis.is_empty() {
+        son.as_str()
+    } else {
+        p.cikis.as_str().min(&son)
+    };
+    if bas > bit {
+        return 0.0;
+    }
+    if bas == ilk && bit == son {
+        return p.maas;
+    }
+    let gunler = (gun(bit) - gun(bas) + 1).min(30) as f64;
+    (p.maas * gunler / 30.0 * 100.0).round() / 100.0
 }
 
 pub struct AcikKalem {

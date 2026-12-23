@@ -377,6 +377,27 @@ pub fn tarih(t: &str) -> String {
         t.to_string()
     }
 }
+/// "2026-02" -> "2026-02-28"
+pub fn ay_sonu(donem: &str) -> String {
+    // Ayın 28'inden 4 gün sonrası hep sonraki aydadır.
+    let sonraki = gun_ekle(&format!("{donem}-28"), 4);
+    gun_ekle(&format!("{}-01", &sonraki[..7]), -1)
+}
+pub const AYLAR: [&str; 12] = [
+    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim",
+    "Kasım", "Aralık",
+];
+/// "2026-02" -> "Şubat 2026"
+pub fn ay_adi(donem: &str) -> String {
+    let ay = donem
+        .get(5..7)
+        .and_then(|m| m.parse::<usize>().ok())
+        .and_then(|m| AYLAR.get(m.checked_sub(1)?));
+    match ay {
+        Some(a) => format!("{a} {}", &donem[..4]),
+        None => donem.to_string(),
+    }
+}
 pub fn aralikta(t: &str, bas: &str, bit: &str) -> bool {
     (bas.is_empty() || t >= bas) && (bit.is_empty() || t <= bit)
 }

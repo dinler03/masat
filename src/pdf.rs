@@ -878,53 +878,64 @@ pub fn fatura(fat: &Fatura, v: &Veri) -> Vec<u8> {
 }
 
 pub fn makbuz(x: &Fin, v: &Veri) -> Vec<u8> {
+    let (baslik, on, taraf) = if x.tur == "Tahsilat" {
+        ("TAHSİLAT MAKBUZU", "THS", "Ödeyen")
+    } else {
+        ("TEDİYE MAKBUZU", "TDY", "Ödenen")
+    };
+    let satirlar = [
+        ("Makbuz no", format!("{on}-{}", x.id)),
+        ("Tarih", tarih(&x.tarih)),
+        (taraf, v.cari_ad(x.cari_id)),
+        ("Kasa / banka", v.hesap_ad(x.hesap_id)),
+        ("Açıklama", x.aciklama.clone()),
+    ];
+    makbuz_ciz(baslik, &satirlar, x.tutar, &v.firma)
+}
+pub fn personel_makbuz_basligi(tur: &str) -> &'static str {
+    match tur {
+        "Avans" => "PERSONEL AVANS MAKBUZU",
+        "İade" => "PERSONEL İADE MAKBUZU",
+        _ => "PERSONEL ÖDEME MAKBUZU",
+    }
+}
+pub fn personel_makbuz(x: &PersonelHareket, v: &Veri) -> Vec<u8> {
+    let taraf = if x.tur == "İade" {
+        "Ödeyen"
+    } else {
+        "Ödenen"
+    };
+    let satirlar = [
+        ("Makbuz no", format!("PRS-{}", x.id)),
+        ("Tarih", tarih(&x.tarih)),
+        (taraf, v.personel_ad(x.personel_id)),
+        (
+            "Kasa / banka",
+            x.hesap_id.map(|h| v.hesap_ad(h)).unwrap_or_default(),
+        ),
+        ("Açıklama", x.aciklama.clone()),
+    ];
+    makbuz_ciz(
+        personel_makbuz_basligi(&x.tur),
+        &satirlar,
+        x.tutar,
+        &v.firma,
+    )
+}
+fn makbuz_ciz(baslik: &str, satirlar: &[(&str, String)], tutar: f64, f: &Firma) -> Vec<u8> {
     let mut b = Belge::new(false, "Masat ön muhasebe");
-    firma_basligi(&mut b, &v.firma);
+    firma_basligi(&mut b, f);
     let (m, gnis) = (b.m, b.gnis());
     b.y += 30.0;
     b.renk(KOBALT);
-    b.yaz(
-        m,
-        &format!(
-            "{} MAKBUZU",
-            if x.tur == "Tahsilat" {
-                "TAHSİLAT"
-            } else {
-                "TEDİYE"
-            }
-        ),
-        17.0,
-        true,
-        'L',
-        0.0,
-    );
+    b.yaz(m, baslik, 17.0, true, 'L', 0.0);
     b.y += 14.0;
-    for (a, d) in [
-        (
-            "Makbuz no",
-            format!(
-                "{}-{}",
-                if x.tur == "Tahsilat" { "THS" } else { "TDY" },
-                x.id
-            ),
-        ),
-        ("Tarih", tarih(&x.tarih)),
-        (
-            if x.tur == "Tahsilat" {
-                "Ödeyen"
-            } else {
-                "Ödenen"
-            },
-            v.cari_ad(x.cari_id),
-        ),
-        ("Kasa / banka", v.hesap_ad(x.hesap_id)),
-        ("Açıklama", x.aciklama.clone()),
-    ] {
+    for (a, d) in satirlar {
         b.y += 20.0;
         b.renk(GRI);
         b.yaz(m, a, 10.0, false, 'L', 0.0);
         b.renk(SIYAH);
-        b.yaz(m + 110.0, &d, 10.0, a != "Açıklama", 'L', gnis - 110.0);
+        b.yaz(m + 110.0, d, 10.0, *a != "Açıklama", 'L', gnis - 110.0);
         b.cizgi(m + 110.0, m + gnis, b.y + 5.0, 0.3, 0.85);
     }
     b.y += 40.0;
@@ -934,7 +945,7 @@ pub fn makbuz(x: &Fin, v: &Veri) -> Vec<u8> {
     b.renk(KOBALT);
     b.yaz(
         m,
-        &format!("{} TL", para(x.tutar)),
+        &format!("{} TL", para(tutar)),
         18.0,
         true,
         'R',

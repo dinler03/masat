@@ -412,6 +412,52 @@ pub fn hesap_ekstre_pdf(v: &Veri, hid: i64, bas: &str, bit: &str) -> Ekstre {
     e
 }
 
+/// Personele verilecek ekstre, personelin gözünden: + personel bize borçlu (B), - alacaklı (A).
+pub fn personel_ekstre_pdf(v: &Veri, pid: i64, bas: &str, bit: &str) -> Ekstre {
+    let p = v.personel(pid).cloned().unwrap_or_default();
+    let mut e = Ekstre {
+        baslik: "Personel ekstresi".into(),
+        kolonlar: ["İşlem", "Borç", "Alacak"],
+        borc_alacak: true,
+        devir_adi: "Devreden bakiye",
+        ..Default::default()
+    };
+    for o in personel_olaylar(v, pid) {
+        if !aralikta(&o.tarih, "", bit) {
+            continue;
+        }
+        let once = !bas.is_empty() && o.tarih.as_str() < bas;
+        e.isle(
+            EkstreSatir {
+                tarih: tarih(&o.tarih),
+                belge: o.tur,
+                aciklama: o.aciklama,
+                tutar: -o.tutar,
+                ..Default::default()
+            },
+            once,
+        );
+    }
+    e.donem_yaz(bas, bit);
+    let b = bugun();
+    e.kutu = format!(
+        "{} itibarıyla {}",
+        tarih(if bit.is_empty() { &b } else { bit }),
+        if e.bakiye > 0.005 {
+            "borcunuz"
+        } else if e.bakiye < -0.005 {
+            "alacağınız"
+        } else {
+            "bakiyeniz"
+        }
+    );
+    e.kime = ("Sayın".into(), p.ad, vec![p.gorev, p.tel, p.iban]);
+    e.notlar
+        .push("B: borcunuz, A: alacağınız. Tutarlar TL'dir.".into());
+    e.notlar
+        .push("Bu belge bilgi amaçlıdır, ücret bordrosu yerine geçmez.".into());
+    e
+}
 pub fn stok_ekstre(v: &Veri, urun: Option<i64>, bas: &str, bit: &str) -> Rapor {
     let ad = urun
         .map(|u| v.urun_ad(u))
@@ -646,7 +692,8 @@ pub fn kar_zarar(v: &Veri, bas: &str, bit: &str) -> (Rapor, KarOzet) {
         .iter()
         .filter(|g| aralikta(&g.tarih, bas, bit))
         .map(|g| g.tutar - g.kdv_tutar())
-        .sum();
+        .sum::<f64>()
+        + maas_gideri(v, bas, bit).1;
     let o = KarOzet {
         ciro,
         maliyet: mal,
@@ -948,6 +995,63 @@ pub fn evrak_listesi(v: &Veri, alinan: Option<bool>, acik: bool) -> Rapor {
     r
 }
 
+pub fn personel_durum(v: &Veri, bas: &str, bit: &str) -> Rapor {
+    let mut r = Rapor::yeni(
+        "Personel durumu",
+        format!("{} | Kalan: ödenecek tutar", aralik_metni(bas, bit)),
+        &[
+            ("Personel", 40.0, 'L'),
+            ("Görev", 24.0, 'L'),
+            ("Devreden", 20.0, 'R'),
+            ("Maaş", 20.0, 'R'),
+            ("Avans", 20.0, 'R'),
+            ("Ödeme", 20.0, 'R'),
+            ("İade", 18.0, 'R'),
+            ("Kalan", 20.0, 'R'),
+        ],
+    );
+    let mut top = [0.0; 6];
+    for p in &v.personeller {
+        // Devreden, maaş, avans, ödeme, iade, kalan
+        let mut t = [0.0; 6];
+        for o in personel_olaylar(v, p.id) {
+            if !aralikta(&o.tarih, "", bit) {
+                continue;
+            }
+            t[5] += o.tutar;
+            let i = if !bas.is_empty() && o.tarih.as_str() < bas {
+                t[0] += o.tutar;
+                continue;
+            } else {
+                match o.tur.as_str() {
+                    "Maaş" => 1,
+                    "Avans" => 2,
+                    "Ödeme" => 3,
+                    _ => 4,
+                }
+            };
+            t[i] += o.tutar.abs();
+        }
+        // Ayrılmış ve hesabı kapanmış personel, aralıkta hareketi yoksa listelenmez.
+        if !p.cikis.is_empty() && t.iter().all(|x| x.abs() < 0.005) {
+            continue;
+        }
+        for (a, b) in top.iter_mut().zip(t) {
+            *a += b;
+        }
+        let mut s = vec![p.ad.clone(), p.gorev.clone()];
+        s.extend(t.map(para));
+        r.ekle(s, if t[5] < -0.005 { 1 } else { 0 });
+    }
+    r.ozet("Toplam maaş", para(top[1]));
+    r.ozet(
+        "Ödenen (avans ve ödeme, iade düşülmüş)",
+        para(top[2] + top[3] - top[4]),
+    );
+    r.ozet("Personele kalan borç", format!("{} TL", para(top[5])));
+    r
+}
+
 pub fn gider_raporu(v: &Veri, bas: &str, bit: &str) -> Rapor {
     let mut r = Rapor::yeni(
         "Gider raporu",
@@ -971,6 +1075,20 @@ pub fn gider_raporu(v: &Veri, bas: &str, bit: &str) -> Rapor {
     for (k, (n, t, kd)) in m {
         top += t;
         r.ekle(vec![k, n.to_string(), para(t - kd), para(kd), para(t)], 0);
+    }
+    let (n, t) = maas_gideri(v, bas, bit);
+    if n > 0 {
+        top += t;
+        r.ekle(
+            vec![
+                "Personel maaşları".into(),
+                n.to_string(),
+                para(t),
+                para(0.0),
+                para(t),
+            ],
+            0,
+        );
     }
     r.ozet("Toplam gider", format!("{} TL", para(top)));
     r

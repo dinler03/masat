@@ -27,10 +27,11 @@ pub enum Ekran {
     Kasa,
     Evrak,
     Gider,
+    Personel,
     Rapor,
     Ayar,
 }
-/// Ctrl+1 ... Ctrl+9 sırası (menüdeki sırayla aynı).
+/// Ctrl+1 ... Ctrl+9 sırası (menüdeki sırayla aynı). Personel F6'dır: Ctrl+0 yakınlaştırmayı sıfırlar.
 const EKRAN_SIRASI: [Ekran; 9] = [
     Ekran::Panel,
     Ekran::Fatura,
@@ -70,6 +71,7 @@ pub struct App {
     pub kasa: finans::Durum,
     pub gider: finans::GiderDurum,
     pub evrak: evrak::Durum,
+    pub personel: personel::Durum,
     pub rap: raporlar::Durum,
     pub ayar: ayarlar::Durum,
     #[cfg(debug_assertions)]
@@ -139,6 +141,7 @@ impl App {
             kasa: Default::default(),
             gider: Default::default(),
             evrak: Default::default(),
+            personel: Default::default(),
             rap: Default::default(),
             ayar: Default::default(),
             #[cfg(debug_assertions)]
@@ -280,6 +283,7 @@ impl App {
                     (Ekran::Kasa, "Kasa ve banka"),
                     (Ekran::Evrak, "Çek ve senet"),
                     (Ekran::Gider, "Giderler"),
+                    (Ekran::Personel, "Personel"),
                 ],
             ),
             ("Analiz", &[(Ekran::Rapor, "Raporlar")]),
@@ -344,6 +348,7 @@ impl App {
             || self.kasa.acik()
             || self.gider.acik()
             || self.evrak.acik()
+            || self.personel.acik()
     }
     /// Ekranlar EN_AZ_GENISLIK'e göre yerleştirilir; pencere daha darsa arayüz sığacak kadar küçültülür.
     /// Ölçek değiştiyse true döner (yeni ölçek sonraki karede geçerli olur).
@@ -388,6 +393,9 @@ impl App {
             }
         }) {
             self.ekran = EKRAN_SIRASI[i];
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::F6)) {
+            self.ekran = Ekran::Personel;
         }
         let (f2, f3, f4, f5) = ctx.input(|i| {
             (
@@ -440,7 +448,7 @@ fn sigan_zum(kullanici: f32, pencere: f32) -> f32 {
     }
 }
 
-const KISAYOLLAR: &str = "F2  Satış faturası\nF3  Alış faturası\nF4  Tahsilat\nF5  Ödeme\nCtrl+1 ... Ctrl+9  Menüdeki ekranlar\nYukarı / aşağı ok  Listede gezin\nPage Up / Page Down  10 satır atla\nHome / End  Listenin başı / sonu\nEnter (veya çift tık)  Seçili kaydı aç\nDelete  Seçili kaydı sil (onay sorar)\nCtrl+F  Arama kutusuna git\nTab / Shift+Tab  Sonraki / önceki alan\nCtrl+S  Formu kaydet\nEsc  Pencereyi kapat";
+const KISAYOLLAR: &str = "F2  Satış faturası\nF3  Alış faturası\nF4  Tahsilat\nF5  Ödeme\nF6  Personel\nCtrl+1 ... Ctrl+9  Menüdeki ekranlar\nYukarı / aşağı ok  Listede gezin\nPage Up / Page Down  10 satır atla\nHome / End  Listenin başı / sonu\nEnter (veya çift tık)  Seçili kaydı aç\nDelete  Seçili kaydı sil (onay sorar)\nCtrl+F  Arama kutusuna git\nTab / Shift+Tab  Sonraki / önceki alan\nCtrl+S  Formu kaydet\nEsc  Pencereyi kapat";
 
 fn menu_ogesi(ui: &mut egui::Ui, sec: &mut Ekran, e: Ekran, ad: &str) {
     let p = palet();
@@ -492,6 +500,7 @@ impl eframe::App for App {
                 Ekran::Kasa => finans::goster(self, ui),
                 Ekran::Evrak => evrak::goster(self, ui),
                 Ekran::Gider => finans::gider_goster(self, ui),
+                Ekran::Personel => personel::goster(self, ui),
                 Ekran::Rapor => raporlar::goster(self, ui),
                 Ekran::Ayar => ayarlar::goster(self, ui),
             });
@@ -500,6 +509,7 @@ impl eframe::App for App {
         stok::formlar(self, &ctx);
         finans::formlar(self, &ctx);
         evrak::formlar(self, &ctx);
+        personel::formlar(self, &ctx);
         ayarlar::hakkinda(self, &ctx);
         // Silme onayı
         if let Some((soru, o)) = self.onay.clone() {

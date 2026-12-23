@@ -588,6 +588,15 @@ fn ornek_pdfler() {
     yaz("hesap", crate::pdf::ekstre(&e, &v.firma));
     yaz("fatura", crate::pdf::fatura(&v.faturalar[0], &v));
     yaz("makbuz", crate::pdf::makbuz(&v.finler[0], &v));
+    let h = v.personel_hareketleri.iter().find(|h| h.tur == "Avans");
+    yaz(
+        "personel_makbuz",
+        crate::pdf::personel_makbuz(h.unwrap(), &v),
+    );
+    let e = crate::rapor::personel_ekstre_pdf(&v, v.personeller[0].id, "", "");
+    yaz("personel_ekstre", crate::pdf::ekstre(&e, &v.firma));
+    let r = crate::rapor::personel_durum(&v, "", "");
+    yaz("personel_durum", crate::pdf::rapor(&r, &v.firma));
     let r = crate::rapor::kar_zarar(&v, "", "").0;
     yaz("rapor", crate::pdf::rapor(&r, &v.firma));
     crate::demo::kalabalik(&mut d).unwrap();
@@ -984,4 +993,213 @@ fn yeni_surum_dosyasi_acilmaz() {
     }
     assert_eq!(surum(None), SEMA_SURUM + 1);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Avans gider sayılmaz; maaş, girildiği güne değil ait olduğu aya gider yazılır.
+#[test]
+fn personel_kalan_kasa_ve_kar() {
+    use crate::rapor::{gider_raporu, kar_zarar, kdv_raporu, personel_durum, personel_ekstre_pdf};
+    let (d, _, _, _, kasa) = kur();
+    d.gider(&Gider {
+        tarih: "2026-01-05".into(),
+        kategori: "Kira".into(),
+        tutar: 1200.0,
+        kdv: 20.0,
+        hesap_id: kasa,
+        ..Default::default()
+    })
+    .unwrap();
+    let once = d.yukle().unwrap();
+    let kasa_once = Ozet::hesapla(&once).kasa(kasa);
+    let net = |v: &Veri, a: &str, b: &str| kar_zarar(v, a, b).1.net();
+    let ocak = net(&once, "2026-01-01", "2026-01-31");
+    let subat = net(&once, "2026-02-01", "2026-02-28");
+    let kdv = kdv_raporu(&once, "", "").satirlar;
+
+    let p = personel(&d, "Ahmet", 30000.0, "");
+    for (tur, t, tutar) in [
+        ("Avans", "2026-01-10", 5000.0),
+        ("Ödeme", "2026-02-05", 20000.0),
+        ("İade", "2026-02-06", 1000.0),
+    ] {
+        d.personel_hareket(&hareket(p, tur, t, tutar, Some(kasa)))
+            .unwrap();
+    }
+    // Ocak maaşı 3 Şubat'ta giriliyor.
+    d.personel_hareket(&PersonelHareket {
+        donem: "2026-01".into(),
+        ..hareket(p, "Maaş", "2026-02-03", 30000.0, None)
+    })
+    .unwrap();
+    let v = d.yukle().unwrap();
+    let oz = Ozet::hesapla(&v);
+    assert_eq!(oz.personel_kalan(p), 6000.0);
+    assert!((oz.kasa(kasa) - (kasa_once - 24000.0)).abs() < 0.005);
+    assert!((net(&v, "2026-01-01", "2026-01-31") - (ocak - 30000.0)).abs() < 0.005);
+    assert!((net(&v, "2026-02-01", "2026-02-28") - subat).abs() < 0.005);
+    assert_eq!(kdv_raporu(&v, "", "").satirlar, kdv);
+
+    // Gider raporu: maaş ayrı satırda, KDV'siz; toplam kâr raporundaki giderle tutar.
+    let g = gider_raporu(&v, "", "");
+    let s = g
+        .satirlar
+        .iter()
+        .find(|s| s[0] == "Personel maaşları")
+        .unwrap();
+    assert_eq!(s[1..], ["1", "30.000,00", "0,00", "30.000,00"]);
+    assert_eq!(g.ozet[0].1, "31.200,00 TL");
+    assert_eq!(kar_zarar(&v, "", "").1.gider, 31000.0);
+
+    // Personel durumu: devreden + hareketler = kalan; ekstre personelin gözünden, işareti ters.
+    let r = personel_durum(&v, "2026-02-01", "");
+    assert_eq!(
+        r.satirlar[0][2..],
+        [
+            "25.000,00",
+            "0,00",
+            "0,00",
+            "20.000,00",
+            "1.000,00",
+            "6.000,00"
+        ]
+    );
+    let e = personel_ekstre_pdf(&v, p, "", "");
+    assert_eq!(e.bakiye, -6000.0);
+    assert!(e.kutu.contains("alacağınız"), "{}", e.kutu);
+    assert!(crate::pdf::ekstre(&e, &v.firma).starts_with(b"%PDF"));
+}
+#[test]
+fn maas_onerisi() {
+    let p = |giris: &str, cikis: &str| Personel {
+        maas: 30000.0,
+        giris: giris.into(),
+        cikis: cikis.into(),
+        ..Default::default()
+    };
+    for (giris, cikis, donem, tutar) in [
+        ("", "", "2026-02", 30000.0),
+        ("2025-01-01", "", "2026-01", 30000.0),
+        ("2026-01-01", "2026-01-31", "2026-01", 30000.0),
+        ("2026-02-01", "2026-02-28", "2026-02", 30000.0),
+        ("2026-01-02", "", "2026-01", 30000.0), // 30 gün
+        ("2026-01-16", "", "2026-01", 16000.0),
+        ("2026-01-10", "2026-01-19", "2026-01", 10000.0),
+        ("2025-01-01", "2026-01-15", "2026-01", 15000.0),
+        ("2025-01-01", "2026-01-15", "2026-02", 0.0),
+        ("2026-03-01", "", "2026-02", 0.0),
+    ] {
+        assert_eq!(
+            onerilen_maas(&p(giris, cikis), donem),
+            tutar,
+            "{giris} {cikis} {donem}"
+        );
+    }
+    assert_eq!(ay_sonu("2026-02"), "2026-02-28");
+    assert_eq!(ay_sonu("2028-02"), "2028-02-29");
+    assert_eq!(ay_sonu("2026-12"), "2026-12-31");
+    assert_eq!(ay_adi("2026-02"), "Şubat 2026");
+}
+
+#[test]
+fn personel_makbuzu() {
+    use crate::pdf::{personel_makbuz, personel_makbuz_basligi};
+    let (d, _, _, _, kasa) = kur();
+    let p = personel(&d, "Şükrü Çağlar", 30000.0, "");
+    let v = d.yukle().unwrap();
+    for (tur, baslik) in [
+        ("Avans", "PERSONEL AVANS MAKBUZU"),
+        ("Ödeme", "PERSONEL ÖDEME MAKBUZU"),
+        ("İade", "PERSONEL İADE MAKBUZU"),
+    ] {
+        assert_eq!(personel_makbuz_basligi(tur), baslik);
+        let h = hareket(p, tur, "2026-01-10", 500.0, Some(kasa));
+        assert!(personel_makbuz(&h, &v).starts_with(b"%PDF"));
+    }
+}
+/// Personel formlarının denetimi: hatalı giriş kaydedilmez, geçerli giriş doğru çevrilir.
+#[test]
+fn personel_form_denetimi() {
+    use crate::ekran::personel::{HareketForm, PersonelForm};
+    let f = PersonelForm {
+        ad: " Ahmet ".into(),
+        maas: "30.000,00".into(),
+        giris: "12.03.2025".into(),
+        cikis: "31.01.2026".into(),
+        ..Default::default()
+    };
+    let p = f.coz().unwrap();
+    assert_eq!((p.ad.as_str(), p.maas), ("Ahmet", 30000.0));
+    assert_eq!(
+        (p.giris.as_str(), p.cikis.as_str()),
+        ("2025-03-12", "2026-01-31")
+    );
+    let bozuk = |d: &dyn Fn(&mut PersonelForm)| {
+        let mut g = f.clone();
+        d(&mut g);
+        g.coz().is_err()
+    };
+    assert!(bozuk(&|g| g.ad = "  ".into()));
+    assert!(bozuk(&|g| g.maas = "-5".into()));
+    assert!(bozuk(&|g| g.maas = "abc".into()));
+    assert!(bozuk(&|g| g.giris = "45.01.2025".into()));
+    assert!(bozuk(&|g| g.cikis = "11.03.2025".into()));
+
+    let h = HareketForm {
+        personel: Some(1),
+        tur: "Avans".into(),
+        tarih: "10.01.2026".into(),
+        tutar: "1.500".into(),
+        hesap: Some(1),
+        ..Default::default()
+    };
+    let x = h.coz().unwrap();
+    assert_eq!((x.tutar, x.tarih.as_str()), (1500.0, "2026-01-10"));
+    let bozuk = |d: &dyn Fn(&mut HareketForm)| {
+        let mut g = h.clone();
+        d(&mut g);
+        g.coz().is_err()
+    };
+    assert!(bozuk(&|g| g.personel = None));
+    assert!(bozuk(&|g| g.hesap = None));
+    assert!(bozuk(&|g| g.tutar = "0".into()));
+    assert!(bozuk(&|g| g.tarih = String::new()));
+    // Maaş kaydı düzenlenirken hesap aranmaz ve hiçbir zaman hesaba bağlanmaz.
+    let m = HareketForm {
+        tur: "Maaş".into(),
+        donem: "2026-01".into(),
+        ..h.clone()
+    };
+    assert_eq!(m.coz().unwrap().hesap_id, None);
+}
+/// Aylık maaş listesi: yazılmış ay yeniden yazılamaz, çalışmayan listelenmez.
+#[test]
+fn maas_listesi() {
+    use crate::ekran::personel::MaasForm;
+    let d = db();
+    let a = personel(&d, "Ahmet", 30000.0, "");
+    let b = personel(&d, "Mehmet", 25000.0, "2026-01-16");
+    personel(&d, "Yeni", 20000.0, "2026-02-01");
+    let c = personel(&d, "Maaşı girilmemiş", 0.0, "");
+    d.personel_hareket(&hareket(a, "Maaş", "2026-01-31", 30000.0, None))
+        .unwrap();
+    let f = MaasForm::hazirla(&d.yukle().unwrap(), "2026-01");
+    let ozet: Vec<_> = f
+        .satirlar
+        .iter()
+        .map(|s| (s.personel_id, s.sec, s.tutar.as_str(), s.yazilmis))
+        .collect();
+    assert_eq!(
+        ozet,
+        [
+            (a, false, "30.000", true),
+            (c, false, "", false),
+            (b, true, "13.333,33", false)
+        ]
+    );
+    let y = f.coz().unwrap();
+    assert_eq!(y.len(), 1);
+    assert_eq!(
+        (y[0].personel_id, y[0].donem.as_str(), y[0].tutar),
+        (b, "2026-01", 13333.33)
+    );
 }

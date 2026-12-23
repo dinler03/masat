@@ -265,8 +265,8 @@ impl Evrak {
     }
 }
 
-/// `Maaş`: ayın hak edişi (borcumuz artar). `Avans`, `Ödeme`: hesaptan çıkar. `İade`: personel geri verir.
-pub const PERSONEL_HAREKET: [&str; 4] = ["Maaş", "Avans", "Ödeme", "İade"];
+/// Kasa veya bankadan geçen personel işlemleri. Bunların dışındaki tek tür `Maaş`tır (ayın hak edişi).
+pub const PERSONEL_ISLEM: [&str; 3] = ["Avans", "Ödeme", "İade"];
 #[derive(Clone, Default, Debug)]
 pub struct Personel {
     pub id: i64,

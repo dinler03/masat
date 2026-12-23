@@ -445,7 +445,7 @@ pub fn gider_goster(app: &mut App, ui: &mut Ui) {
     if gl.is_empty() {
         ui.label(
             RichText::new(
-                "Bu aralıkta gider yok. Kira, elektrik, maaş gibi giderleri buraya girin.",
+                "Bu aralıkta gider yok. Kira, elektrik gibi giderleri buraya, maaşları Personel ekranına girin.",
             )
             .color(palet().soluk),
         );
@@ -702,6 +702,15 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
                     satir(ui, "Kategori", |ui| {
                         sec_metin(ui, "gf_k", &mut f.kategori, &GIDER_KATEGORILERI, 200.0);
                     });
+                    if f.kategori == "Personel" {
+                        satir(ui, "", |ui| {
+                            ui.label(
+                                RichText::new("Maaş ve avansı Personel ekranından girin; burada\nSGK, yemek gibi masraflar kalsın.")
+                                    .small()
+                                    .color(palet().soluk),
+                            );
+                        });
+                    }
                     satir(ui, "Açıklama", |ui| {
                         metin(ui, &mut f.aciklama, 280.0, "Aralık kirası");
                     });
