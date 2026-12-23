@@ -164,16 +164,17 @@ impl App {
         #[cfg(debug_assertions)]
         let mut db = db;
         #[cfg(debug_assertions)]
-        if cekim.is_some() && db.bos_mu() {
-            if let Err(e) = demo::doldur(&mut db).and_then(|_| {
+        if cekim.is_some()
+            && db.bos_mu()
+            && let Err(e) = demo::doldur(&mut db).and_then(|_| {
                 if std::env::var("MASAT_TITREME").is_ok() {
                     demo::kalabalik(&mut db)
                 } else {
                     Ok(())
                 }
-            }) {
-                eprintln!("demo: {e}");
-            }
+            })
+        {
+            eprintln!("demo: {e}");
         }
         #[cfg(debug_assertions)]
         if cekim.is_some() {

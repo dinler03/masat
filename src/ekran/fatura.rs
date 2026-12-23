@@ -494,17 +494,17 @@ fn editor(app: &mut App, ui: &mut Ui) {
                     ui.end_row();
                     for (i, s) in e.satirlar.iter_mut().enumerate() {
                         ui.label(RichText::new((i + 1).to_string()).color(palet().soluk));
-                        if ara_sec(ui, ("ed_urun", i), &mut s.urun, &urunler, None, 300.0) {
-                            if let Some(u) = s.urun.and_then(|u| v.urun(u)) {
-                                s.fiyat = alan(if matches!(e.tur, Tur::Satis | Tur::SatisIade) {
-                                    u.satis
-                                } else {
-                                    u.alis
-                                });
-                                s.kdv = u.kdv;
-                                if s.miktar.is_empty() {
-                                    s.miktar = "1".into();
-                                }
+                        if ara_sec(ui, ("ed_urun", i), &mut s.urun, &urunler, None, 300.0)
+                            && let Some(u) = s.urun.and_then(|u| v.urun(u))
+                        {
+                            s.fiyat = alan(if matches!(e.tur, Tur::Satis | Tur::SatisIade) {
+                                u.satis
+                            } else {
+                                u.alis
+                            });
+                            s.kdv = u.kdv;
+                            if s.miktar.is_empty() {
+                                s.miktar = "1".into();
                             }
                         }
                         let u = s.urun.and_then(|u| v.urun(u));
@@ -572,10 +572,10 @@ fn editor(app: &mut App, ui: &mut Ui) {
                             sil = Some(i);
                         }
                         ui.end_row();
-                        if let Some(x) = st {
-                            if x.miktar > 0.0 {
-                                f.satirlar.push(x);
-                            }
+                        if let Some(x) = st
+                            && x.miktar > 0.0
+                        {
+                            f.satirlar.push(x);
                         }
                     }
                 });

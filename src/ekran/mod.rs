@@ -483,10 +483,10 @@ fn tablo_ic(
                         if alt_bas.is_none() && !s.is_empty() {
                             alt_bas = Some(ui.max_rect().left());
                         }
-                        if j + 1 == kol.len() {
-                            if let Some(x) = alt_bas {
-                                alt_satir(ui, alt_metin, x, sag);
-                            }
+                        if j + 1 == kol.len()
+                            && let Some(x) = alt_bas
+                        {
+                            alt_satir(ui, alt_metin, x, sag);
                         }
                     } else {
                         let r = hucre_rengi.and_then(|f| f(i, j, s)).unwrap_or(renk);
@@ -795,11 +795,11 @@ pub fn ara_sec(
                 }
                 ui.data_mut(|d| d.insert_temp(fid, f.clone()));
                 let fl = kucuk(f.trim());
-                if let Some(b) = bos {
-                    if ui.selectable_label(sec.is_none(), b).clicked() {
-                        *sec = None;
-                        degisti = true;
-                    }
+                if let Some(b) = bos
+                    && ui.selectable_label(sec.is_none(), b).clicked()
+                {
+                    *sec = None;
+                    degisti = true;
                 }
                 for (k, ad) in ogeler
                     .iter()
@@ -869,10 +869,10 @@ pub fn miktar_alani(ui: &mut Ui, s: &mut String, w: f32, ipucu: &str) -> egui::R
 }
 pub fn tarih_alani(ui: &mut Ui, s: &mut String, w: f32) -> egui::Response {
     let r = bicimli(ui, s, w, "GG.AA.YYYY", tarih_bicimi);
-    if r.lost_focus() {
-        if let Some(t) = tarih_tamamla(s) {
-            *s = t;
-        }
+    if r.lost_focus()
+        && let Some(t) = tarih_tamamla(s)
+    {
+        *s = t;
     }
     r
 }

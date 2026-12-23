@@ -165,17 +165,17 @@ pub fn maliyet(
                 // Satış, satış iadesi, maliyetsiz giriş veya fire: o anki ortalamadan.
                 e.0 += o.miktar;
                 e.1 += o.miktar * ort;
-                if let Some(t @ (Tur::Satis | Tur::SatisIade)) = o.fatura {
-                    if aralikta(&o.tarih, bas, bit) {
-                        let k = kar.entry(o.urun_id).or_insert(KarSatir {
-                            urun_id: o.urun_id,
-                            ..Default::default()
-                        });
-                        let y = if t == Tur::Satis { 1.0 } else { -1.0 };
-                        k.miktar += y * q;
-                        k.ciro += y * q * o.birim_fiyat;
-                        k.maliyet += y * q * ort;
-                    }
+                if let Some(t @ (Tur::Satis | Tur::SatisIade)) = o.fatura
+                    && aralikta(&o.tarih, bas, bit)
+                {
+                    let k = kar.entry(o.urun_id).or_insert(KarSatir {
+                        urun_id: o.urun_id,
+                        ..Default::default()
+                    });
+                    let y = if t == Tur::Satis { 1.0 } else { -1.0 };
+                    k.miktar += y * q;
+                    k.ciro += y * q * o.birim_fiyat;
+                    k.maliyet += y * q * ort;
                 }
             }
         }
