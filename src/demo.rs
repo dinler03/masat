@@ -425,7 +425,7 @@ pub struct Cekim {
     pub kilit: Option<crate::ekran::kilit::Durum>,
     bitti: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
-const SIRA: [(Ekran, &str); 24] = [
+const SIRA: [(Ekran, &str); 25] = [
     (Ekran::Panel, "1_panel"),
     (Ekran::Fatura, "2_fatura"),
     (Ekran::Fatura, "3_fatura_giris"),
@@ -450,6 +450,7 @@ const SIRA: [(Ekran, &str); 24] = [
     (Ekran::Ayar, "19_kurtarma_kodu"),
     (Ekran::Ayar, "20_kilit"),
     (Ekran::Ayar, "21_acilamadi"),
+    (Ekran::Ayar, "22_zaten_acik"),
 ];
 /// Titreme testi (MASAT_TITREME): aynı ekranın art arda karelerdeki görüntüsü. Ad sonundaki sayı, çekilecek karedir.
 const TITREME: [(Ekran, &str); 11] = [
@@ -652,10 +653,10 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
             app.personel = Default::default();
             crate::ekran::sifre::cekim_formu(app, ad == "19_kurtarma_kodu");
         }
-        if (ad == "20_kilit" || ad == "21_acilamadi")
+        if matches!(ad, "20_kilit" | "21_acilamadi" | "22_zaten_acik")
             && let Some(c) = &mut app.cekim
         {
-            c.kilit = crate::ekran::kilit::cekim(ad == "21_acilamadi");
+            c.kilit = crate::ekran::kilit::cekim(ad);
         }
         if ad == "14_personel_raporu" {
             app.rap.personel_sec();

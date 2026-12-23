@@ -470,8 +470,11 @@ pub fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
 
 /// Ekran görüntüsü kipi için örnek kilit ekranı.
 #[cfg(debug_assertions)]
-pub fn cekim(sorunlu: bool) -> Option<Durum> {
-    let a = if sorunlu {
+pub fn cekim(ad: &str) -> Option<Durum> {
+    if ad == "22_zaten_acik" {
+        return Some(Durum::zaten_acik(&veri_dir().join("masat.db")));
+    }
+    let a = if ad == "21_acilamadi" {
         Acilis::Sorun(
             "Veritabanı şifreli veya bozuk. Anahtar dosyası (masat.anahtar) bulunamadı veya bozuk."
                 .into(),
