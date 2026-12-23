@@ -41,7 +41,7 @@
 | **Giderler** | Kategorili giderler, KDV dahil tutar, ödendiği hesap |
 | **Personel** | Personel kartı, aylık net maaş, avans, ödeme ve iade; personele kalan borç. Ayın maaşlarını topluca yazma, makbuz ve personel ekstresi PDF'i. Resmî bordro değildir; SGK ve vergi hesaplamaz |
 | **Raporlar** | Kâr/zarar, KDV, ürün ve cari bazında satış, alacak ve borç yaşlandırma, stok durumu, stok hareketleri, çek-senet listesi, giderler, personel durumu. Hepsi PDF ve Excel (CSV) |
-| **Ayarlar** | Firma bilgileri ve logo, aydınlık veya karanlık tema, vade takibini açma/kapatma, veritabanı ve yedek şifreleme, yedek alma ve geri yükleme |
+| **Ayarlar** | Firma bilgileri ve logo, aydınlık veya karanlık tema, vade takibini açma/kapatma, veritabanı ve yedek şifreleme, kullanıcılar ve işlem kaydı, yedek alma ve geri yükleme |
 
 Tutar, miktar ve tarih alanları yazarken kendiliğinden biçimlenir (`10000` → `10.000`, `11122026` → `11.12.2026`). Cari bakiyeleri alacaklıysanız yeşil, borçluysanız kırmızı görünür.
 
@@ -125,6 +125,25 @@ Klasörde `masat.db` (tüm kayıtlar, SQLite), `PDF/`, `Excel/` ve `Yedekler/` b
 - Veri klasöründeki `masat.anahtar` ve `masat.anahtar.yedek` dosyalarını silmeyin; veritabanı onlarsız açılamaz.
 - PDF ve Excel dosyaları ile şifrelemeden önce alınmış yedekler şifresizdir. Eski yedekleri Ayarlar'dan silebilirsiniz; USB bellekteki kopyaları kendiniz silmelisiniz.
 
+### Kullanıcılar
+
+Aynı bilgisayarı birkaç kişi sırayla kullanıyorsa **Ayarlar → Kullanıcıları aç** ile herkese ayrı parola ve rol verilebilir. İsteğe bağlıdır; şifreleme açık olmalıdır.
+
+| | Yönetici | Muhasebe | Satış |
+|---|:-:|:-:|:-:|
+| Satış ve satış iadesi faturası, cari kartı, tahsilat | ✓ | ✓ | ✓ |
+| Alış, ödeme, virman, çek-senet, gider, personel, stok düzeltme | ✓ | ✓ | |
+| Kayıt silme | ✓ | ✓ | |
+| Maliyet, kâr, kasa bakiyesi, raporlar | ✓ | ✓ | |
+| Firma bilgileri, genel ayarlar, yedek alma | ✓ | ✓ | |
+| Kullanıcılar, işlem kaydı, geri yükleme, şifreleme | ✓ | | |
+
+- Kullanıcıları açan kişi ilk yönetici olur; parolası ve kurtarma kodu değişmez. En fazla 31 kullanıcı tanımlanabilir.
+- Program boşta kalınca kilitlenir (başlangıçta 10 dakika; Ayarlar'dan değişir). Aynı kişi dönünce yarım formu yerindedir.
+- İşlem kaydı kimin, ne zaman, neyi eklediğini, değiştirdiğini veya sildiğini gösterir.
+- Parolasını unutan kişiye yönetici geçici parola verir. Yönetici unutursa kurtarma kodunu kullanır.
+- Rollerin neyi korumadığı [SECURITY.md](SECURITY.md) dosyasında yazar.
+
 ## Kaynaktan derleme
 
 Gereken: [Rust](https://rustup.rs) 1.95 veya üzeri.
@@ -151,6 +170,7 @@ src/
 ├── db.rs        veritabanı şeması ve kayıt işlemleri
 ├── anahtar.rs   parola, kurtarma kodu ve şifreleme anahtarı
 ├── kasa_dosya.rs şifreleme, yedek ve geri yüklemede güvenli dosya değişimi
+├── yetki.rs     kullanıcılar, roller ve yetkiler
 ├── hesap.rs     stok, maliyet, bakiye, vade ve KDV hesapları
 ├── rapor.rs     raporlar (ekran, PDF ve Excel aynı yapıyı kullanır)
 ├── pdf.rs       PDF üretimi (fatura, makbuz, rapor)
@@ -171,8 +191,8 @@ src/
 - [ ] Mutabakat mektubu
 - [x] Personel avans ve maaş
 - [x] Veritabanı ve yedek şifreleme
+- [x] Çok kullanıcılı giriş (tek bilgisayarda, sırayla)
 - [ ] e-Fatura / e-Arşiv (bir GİB entegratörü hesabı gerektirir)
-- [ ] Çok kullanıcılı giriş
 
 ## Katkıda bulunma
 

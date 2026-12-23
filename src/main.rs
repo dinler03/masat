@@ -503,10 +503,7 @@ impl App {
                     .on_hover_text("Kendi parolanızı değiştirin")
                     .clicked();
             });
-            ui.add(
-                egui::Label::new(RichText::new(ad).small().color(palet().menu_secili_yazi))
-                    .truncate(),
-            );
+            ui.add(egui::Label::new(RichText::new(ad).small().color(palet().menu_yazi)).truncate());
             if parola {
                 self.ayar.sifre = Some(sifre::Form::yeni(sifre::Tur::ParolaDegistir));
             }

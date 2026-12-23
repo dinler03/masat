@@ -3521,3 +3521,24 @@ fn satis_ekraninda_gizli_bilgi_yok() {
         assert!(nerede.is_none(), "satışta görünüyor: {g} → {nerede:?}");
     }
 }
+/// 1.5.0'ın yazdığı şifreli veritabanı: `ESKI15=<klasör> cargo test eski_1_5_dosyasi -- --ignored`
+#[test]
+#[ignore]
+fn eski_1_5_dosyasi() {
+    let yol = std::path::PathBuf::from(std::env::var("ESKI15").unwrap()).join("masat.db");
+    let mut a = AnahtarDosyasi::oku(&kasa_dosya::anahtar_yolu(&yol)).unwrap();
+    let k = a.parola_ac(1, "parola 123").unwrap();
+    let mut db = Db::ac(&yol, Some(&k)).unwrap();
+    let beklenen = ozet(&kur().0);
+    assert_eq!(ozet(&db), beklenen);
+    assert!(!db.kullanici_var().unwrap());
+    yetki::coklu_ac(&mut db, &mut a, &yol, "Patron").unwrap();
+    drop(db);
+    let a = AnahtarDosyasi::oku(&kasa_dosya::anahtar_yolu(&yol)).unwrap();
+    let k = a.parola_ac(1, "parola 123").unwrap();
+    let mut db = Db::ac(&yol, Some(&k)).unwrap();
+    db.giris(1).unwrap();
+    let o = db.oturum.clone().unwrap();
+    assert!(o.ad == "Patron" && o.rol == Rol::Yonetici);
+    assert_eq!(ozet(&db), beklenen);
+}

@@ -388,8 +388,8 @@ fn kisi_sec(ui: &mut Ui, kisiler: &[(i64, String)], kim: &mut i64) -> bool {
                     ui,
                     ad,
                     *id == *kim,
-                    (p.ink, p.menu_secili_yazi),
-                    (p.zemin_2, p.menu_secili),
+                    (p.ink, p.ink),
+                    (p.zemin_2, p.secim),
                     egui::vec2(ui.available_width() - 12.0, 32.0),
                 ) {
                     *kim = *id;

@@ -4,6 +4,19 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+## [1.6.0] - 2026-12-23
+
+### Eklendi
+- Kullanıcılar (Ayarlar → Kullanıcıları aç): herkes kendi adı ve parolasıyla girer. İsteğe bağlıdır ve şifrelemenin açık olmasını gerektirir; açılmazsa program eskisi gibi tek kişiliktir.
+- Üç rol: Yönetici, Muhasebe ve Satış. Satış rolü alışları, maliyeti, kârı, kasayı ve borçları görmez, kayıt silemez.
+- İşlem kaydı: kimin, ne zaman, neyi eklediği, değiştirdiği veya sildiği. Yalnızca yönetici görür; PDF ve Excel olarak alınabilir.
+- Ekran kilidi: menüdeki "Kilitle" veya seçilen süre boyunca (5, 10, 30 dakika) boşta kalma. Aynı kişi dönünce yarım kalan formu yerindedir, başkası girerse görmez.
+- Yönetici parola sıfırlayabilir ve ayrılan kişiyi pasifleştirebilir. Geçici parolayla giren kişi önce kendi parolasını koyar.
+
+### Değişti
+- Geri yükleme bu bilgisayardaki kullanıcıları ve işlem kaydını eskiye döndürmez; geri yüklemeden sonra yeniden giriş yapılır.
+- Bu sürümle açılan veritabanı ve alınan yedekler daha eski Masat sürümlerinde açılmaz.
+
 ## [1.5.0] - 2026-12-23
 
 ### Eklendi
@@ -144,7 +157,8 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.5.0...HEAD
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/dinler03/masat/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/dinler03/masat/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/dinler03/masat/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/dinler03/masat/compare/v1.3.0...v1.3.1

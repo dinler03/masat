@@ -23,4 +23,8 @@ Bildiriminize şunları ekleyin:
 - Şifrelemenin korumadığı durumlar: program açıkken bilgisayara erişen biri; bilgisayardaki zararlı yazılım; PDF ve Excel çıktıları; şifrelemeden önce alınmış yedekler. Silinen şifresiz dosyaların diskten kurtarılamayacağı garanti edilmez.
 - Eski bir yedek, alındığı günkü parola ve kurtarma koduyla açılmaya devam eder. Parolanızın başkasının eline geçtiğini düşünüyorsanız parolayı değiştirmek eski kopyaları korumaz.
 - Parola ve kurtarma kodu birlikte kaybolursa kayıtlar kurtarılamaz; arka kapı yoktur.
-- Kullanıcılara göre yetkilendirme yoktur; programı açabilen herkes tüm kayıtları görebilir ve değiştirebilir.
+- Kullanıcılar isteğe bağlıdır ve şifreleme gerektirir. Tanımlı değilse programı açabilen herkes tüm kayıtları görebilir ve değiştirebilir.
+- Kullanıcı tanımlıyken roller (Yönetici, Muhasebe, Satış) hem ekranda hem kayıt yazılırken denetlenir; eklenen, değiştirilen ve silinen kayıtlar aynı anda işlem kaydına yazılır.
+- **Roller yalnızca program içinde geçerlidir.** Her kullanıcının parolası aynı veri anahtarını açar; teknik bilgisi olan bir kullanıcı kendi parolasıyla dosyayı program dışında çözebilir, okuyabilir ve işlem kaydı dahil değiştirebilir.
+- Giriş ekranındaki kullanıcı adları `masat.anahtar` dosyasında şifresiz durur.
+- Pasifleştirilen bir kullanıcının önceden kopyaladığı dosyalar, onun eski parolasıyla açılmaya devam eder.
