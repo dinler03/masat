@@ -3,6 +3,7 @@
 use super::*;
 use crate::db::*;
 use crate::hesap::*;
+use crate::yetki::Yetki;
 use crate::{App, Onay};
 use egui_extras::{Size, StripBuilder};
 
@@ -75,10 +76,11 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     let v = &app.v;
     let ara = kucuk(app.cari.ara.trim());
     let vadeli_takip = v.ayar.vade_takibi;
+    let alis_gorur = app.alis_gorur();
     let gecikmis: std::collections::HashMap<i64, f64> = tum_acik_kalemler(v)
         .into_iter()
         .filter(|_| vadeli_takip)
-        .filter(|k| gecikme(&k.vade) > 0)
+        .filter(|k| gecikme(&k.vade) > 0 && (alis_gorur || k.alacak))
         .fold(Default::default(), |mut m, k| {
             *m.entry(k.cari_id).or_default() += if k.alacak { k.kalan } else { -k.kalan };
             m
@@ -97,7 +99,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     let kol: Vec<(String, f64, char)> = [
         ("Kod", 14.0, 'L'),
         ("Unvan", 38.0, 'L'),
-        ("Bakiye", 24.0, 'R'),
+        (if alis_gorur { "Bakiye" } else { "Alacak" }, 24.0, 'R'),
         ("Vadesi geçen", 24.0, 'R'),
     ]
     .iter()
@@ -110,7 +112,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             vec![
                 c.kod.clone(),
                 c.unvan.clone(),
-                para(app.oz.bakiye(c.id)),
+                para(app.gorunen_bakiye(c.id)),
                 gecikmis.get(&c.id).map(|x| para(*x)).unwrap_or_default(),
             ]
         })
@@ -154,7 +156,9 @@ fn detay(app: &mut App, ui: &mut Ui) {
         );
         return;
     };
-    let b = app.oz.bakiye(c.id);
+    let b = app.gorunen_bakiye(c.id);
+    let (odeme, silebilir) = (app.yapabilir(Yetki::FinansYaz), app.yapabilir(Yetki::Sil));
+    let ekstre_acik = app.ekstre_acik(c.id);
     ui.add(egui::Label::new(RichText::new(&c.unvan).size(20.0).family(kalin())).truncate());
     ui.label(
         RichText::new(
@@ -217,40 +221,67 @@ fn detay(app: &mut App, ui: &mut Ui) {
         if ui.add(birincil("Tahsilat al")).clicked() {
             islem = 1;
         }
-        if ui.button("Ödeme yap").clicked() {
+        if odeme && ui.button("Ödeme yap").clicked() {
             islem = 2;
         }
         if ui.button("Satış faturası").clicked() {
             islem = 6;
         }
-        if ui.button("Ekstre PDF").clicked() {
+        if ekstre_acik && ui.button("Ekstre PDF").clicked() {
             islem = 3;
         }
         if ui.button("Düzenle").clicked() {
             islem = 4;
         }
-        if ui.button("Sil").clicked() {
+        if silebilir && ui.button("Sil").clicked() {
             islem = 5;
         }
     });
-    tarih_araligi(ui, &mut app.cari.bas, &mut app.cari.bit);
+    let (mut bas, mut bit) = Default::default();
     let mut kalemli = !app.cari.kalemsiz;
+    if ekstre_acik {
+        match ekstre(app, ui, c.id, &mut kalemli) {
+            Some(a) => (bas, bit) = a,
+            None => return,
+        }
+    } else {
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new("Bu cariyle alış veya ödeme hareketi de var; ekstresini yalnız muhasebe ve yönetici görebilir.")
+                .color(palet().soluk),
+        );
+    }
+    match islem {
+        1 => super::finans::fin_ac(app, "Tahsilat", Some(c.id)),
+        2 => super::finans::fin_ac(app, "Tediye", Some(c.id)),
+        3 if ekstre_acik => { let e = crate::rapor::cari_ekstre_pdf(&app.v, c.id, &bas, &bit, kalemli); let b = crate::pdf::ekstre(&e, &app.v.firma); app.pdf(&format!("ekstre_{}", c.unvan), b); }
+        4 => app.cari.form = Some(Form { id: c.id, kod: c.kod, unvan: c.unvan, tip: c.tip, vkn: c.vkn, vd: c.vd, adres: c.adres, tel: c.tel, eposta: c.eposta,
+            vade: if c.vade_gun > 0 { c.vade_gun.to_string() } else { String::new() }, risk: alan(c.risk) }),
+        5 if silebilir => app.onayla(format!("{} carisi silinecek. Faturası veya ödemesi olan cari silinemez. Bu işlem geri alınamaz.", c.unvan), Onay::Sil("cari", c.id)),
+        6 => { super::fatura::yeni(app, Tur::Satis); if let Some(e) = &mut app.fat.ed { super::fatura::cari_ata(e, &app.v, c.id); } }
+        _ => {}
+    }
+}
+
+/// Tarih aralığı ve hareket tablosu; tarihler geçerliyse aralığı döndürür.
+fn ekstre(app: &mut App, ui: &mut Ui, cari: i64, kalemli: &mut bool) -> Option<(String, String)> {
+    tarih_araligi(ui, &mut app.cari.bas, &mut app.cari.bit);
     if ui
-        .checkbox(&mut kalemli, "Fatura kalemlerini göster")
+        .checkbox(kalemli, "Fatura kalemlerini göster")
         .on_hover_text(
             "Ekstrede ve PDF'te her faturanın kalemleri, faturanın altında küçük yazıyla listelenir.",
         )
         .changed()
     {
-        app.cari.kalemsiz = !kalemli;
+        app.cari.kalemsiz = !*kalemli;
     }
     let Some((bas, bit)) = aralik(&app.cari.bas, &app.cari.bit) else {
         ui.colored_label(palet().kirmizi, "Tarih GG.AA.YYYY biçiminde olmalı.");
-        return;
+        return None;
     };
     // Ekranda vade sütunu gösterilmez (PDF'te vardır); dar panelde açıklamaya yer kalsın.
     let mut ekran =
-        crate::rapor::cari_ekstre(&app.v, c.id, &bas, &bit, kalemli).sutun_cikar(&["Vade"]);
+        crate::rapor::cari_ekstre(&app.v, cari, &bas, &bit, *kalemli).sutun_cikar(&["Vade"]);
     // Dar panelde tarih ve belge no kesilmesin; kalem metinleri zaten boş sütunlara taşabiliyor.
     for k in &mut ekran.kolonlar {
         k.1 = match k.0.as_str() {
@@ -263,16 +294,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
     }
     let h = ui.available_height() - 6.0;
     rapor_goster(ui, "c_ekstre", &ekran, h);
-    match islem {
-        1 => super::finans::fin_ac(app, "Tahsilat", Some(c.id)),
-        2 => super::finans::fin_ac(app, "Tediye", Some(c.id)),
-        3 => { let e = crate::rapor::cari_ekstre_pdf(&app.v, c.id, &bas, &bit, kalemli); let b = crate::pdf::ekstre(&e, &app.v.firma); app.pdf(&format!("ekstre_{}", c.unvan), b); }
-        4 => app.cari.form = Some(Form { id: c.id, kod: c.kod, unvan: c.unvan, tip: c.tip, vkn: c.vkn, vd: c.vd, adres: c.adres, tel: c.tel, eposta: c.eposta,
-            vade: if c.vade_gun > 0 { c.vade_gun.to_string() } else { String::new() }, risk: alan(c.risk) }),
-        5 => app.onayla(format!("{} carisi silinecek. Faturası veya ödemesi olan cari silinemez. Bu işlem geri alınamaz.", c.unvan), Onay::Sil("cari", c.id)),
-        6 => { super::fatura::yeni(app, Tur::Satis); if let Some(e) = &mut app.fat.ed { super::fatura::cari_ata(e, &app.v, c.id); } }
-        _ => {}
-    }
+    Some((bas, bit))
 }
 
 pub fn formlar(app: &mut App, ctx: &egui::Context) {

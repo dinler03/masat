@@ -20,6 +20,8 @@ use eframe::egui::{self, Color32, RichText};
 use ekran::*;
 use hesap::Ozet;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
+use yetki::Yetki;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Ekran {
@@ -53,14 +55,24 @@ pub enum Onay {
     Sil(&'static str, i64),
     GeriYukle(PathBuf),
     DuzYedekSil(Vec<PathBuf>),
+    KullaniciPasif(i64),
+}
+/// Ekranın bu kareden sonra giriş ekranına dönmesi.
+pub enum Cikis {
+    /// Aynı kişi dönünce açık formlarıyla kaldığı yerden sürer.
+    Kilitle,
+    /// Oturum kapanır, program baştan kurulur (geri yükleme). Giriş ekranında ileti görünür.
+    Giris(String),
 }
 
-/// Program ya parola ekranındadır ya da veritabanı açılmıştır.
 /// Program açık kaldıkça tutulur; ikinci pencere aynı veritabanını açamaz.
 static PENCERE_KILIDI: std::sync::OnceLock<Option<std::fs::File>> = std::sync::OnceLock::new();
-enum Kok {
-    Kilit(Box<kilit::Durum>),
-    Acik(Box<App>),
+/// Program ya giriş ekranındadır (`kilit`) ya da veritabanı açılmıştır (`app`). Ekran
+/// kilitlendiğinde ikisi birden doludur: `app`, aynı kişi dönene kadar bekler.
+#[derive(Default)]
+struct Kok {
+    kilit: Option<Box<kilit::Durum>>,
+    app: Option<Box<App>>,
 }
 impl Kok {
     fn new(cc: &eframe::CreationContext) -> Self {
@@ -69,38 +81,94 @@ impl Kok {
         let _ = std::fs::create_dir_all(&dir);
         util::klasoru_kilitle(&dir);
         let yol = dir.join("masat.db");
+        let kilitli = |k| Kok {
+            kilit: Some(Box::new(k)),
+            app: None,
+        };
         match kasa_dosya::tek_pencere(&yol) {
             Ok(k) => drop(PENCERE_KILIDI.set(k)),
-            Err(()) => return Kok::Kilit(Box::new(kilit::Durum::zaten_acik(&yol))),
+            Err(()) => return kilitli(kilit::Durum::zaten_acik(&yol)),
         }
         match kilit::Durum::yeni(&yol, kasa_dosya::baslangic(&yol)) {
-            Some(k) => Kok::Kilit(Box::new(k)),
-            None => Kok::Acik(Box::new(App::duz_ac(yol))),
+            Some(k) => kilitli(k),
+            None => Kok {
+                kilit: None,
+                app: Some(Box::new(App::duz_ac(yol))),
+            },
         }
     }
+    /// Giriş ekranına geçer.
+    fn kilitle(&mut self, ctx: &egui::Context, c: Cikis) {
+        let Some(a) = &mut self.app else { return };
+        a.cikis = None;
+        let Some((dosya, _)) = &a.sifre else { return };
+        let kim = a.db.oturum.as_ref().map(|o| o.kullanici_id);
+        let mesaj = match &c {
+            Cikis::Kilitle => "",
+            Cikis::Giris(m) => m,
+        };
+        let k = kilit::Durum::giris(&a.yol, dosya.clone(), kim, mesaj);
+        self.kilit = Some(Box::new(k));
+        if matches!(c, Cikis::Giris(_)) {
+            self.app = None;
+        }
+        unut(ctx);
+    }
+    /// Girişten sonra: bekleyen program aynı kişininse kaldığı yerden sürer, değilse atılır ve
+    /// program baştan kurulur.
+    fn ac(&mut self, ctx: &egui::Context, yol: PathBuf, acilan: kilit::Acilan) {
+        let kim = |d: &Db| d.oturum.as_ref().map(|o| o.kullanici_id);
+        let mut app = match self.app.take() {
+            Some(mut a) if kim(&a.db).is_some() && kim(&a.db) == kim(&acilan.db) => {
+                a.db = acilan.db;
+                a.sifre = acilan.sifre;
+                a.girdi = (Instant::now(), util::simdi());
+                a.yenile();
+                a
+            }
+            _ => Box::new(App::kur(acilan.db, yol, acilan.sifre)),
+        };
+        if !acilan.mesaj.is_empty() {
+            app.bilgi(&acilan.mesaj);
+        }
+        self.app = Some(app);
+        self.kilit = None;
+        unut(ctx);
+        ctx.request_repaint();
+    }
+}
+/// Arayüzün yazı alanları için tuttuğu geçmişi (Ctrl+Z ile geri gelen metinler, açık bırakılmış
+/// "Göster" düğmesi) siler; sıradaki kişi öncekinin yazdığını görmemeli.
+fn unut(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.clear());
 }
 impl eframe::App for Kok {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let mesgul = match self {
-            Kok::Kilit(k) => k.mesgul(),
-            Kok::Acik(a) => a.ayar.sifre.as_ref().is_some_and(|f| f.mesgul()),
+        let ctx = ui.ctx().clone();
+        let mesgul = match (&self.kilit, &self.app) {
+            (Some(k), _) => k.mesgul(),
+            (None, Some(a)) => a.ayar.sifre.as_ref().is_some_and(|f| f.mesgul()),
+            _ => false,
         };
         // Dosya değişirken pencere kapatılamaz (elektrik kesilse bile kayıtlar korunur).
-        if mesgul && ui.ctx().input(|i| i.viewport().close_requested()) {
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        if mesgul && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
-        match self {
-            Kok::Acik(a) => a.ciz(ui),
-            Kok::Kilit(k) => {
-                if let Some(a) = kilit::goster(k, ui) {
-                    let mut app = App::kur(a.db, k.yol(), a.sifre);
-                    if !a.mesaj.is_empty() {
-                        app.bilgi(&a.mesaj);
-                    }
-                    *self = Kok::Acik(Box::new(app));
-                    ui.ctx().request_repaint();
-                }
+        if let Some(k) = &mut self.kilit {
+            if let Some(a) = kilit::goster(k, ui) {
+                let yol = k.yol();
+                self.ac(&ctx, yol, a);
+            }
+        } else if let Some(a) = &mut self.app {
+            // Çizmeden önce bakılır: uzun süre sonra gelen ilk fare hareketi ekranı göstermemeli.
+            if a.bosta_kaldi(&ctx) {
+                a.cikis = Some(Cikis::Kilitle);
+            } else {
+                a.ciz(ui);
+            }
+            if let Some(c) = a.cikis.take() {
+                self.kilitle(&ctx, c);
+                ctx.request_repaint();
             }
         }
     }
@@ -133,6 +201,10 @@ pub struct App {
     pub personel: personel::Durum,
     pub rap: raporlar::Durum,
     pub ayar: ayarlar::Durum,
+    pub kul: kullanicilar::Durum,
+    pub cikis: Option<Cikis>,
+    /// Son fare veya klavye girdisi. İki saat birden tutulur: bilgisayar uykudayken biri durabilir.
+    girdi: (Instant, u64),
     #[cfg(debug_assertions)]
     pub cekim: Option<demo::Cekim>,
 }
@@ -213,11 +285,95 @@ impl App {
             personel: Default::default(),
             rap: Default::default(),
             ayar: Default::default(),
+            kul: Default::default(),
+            cikis: None,
+            girdi: (Instant::now(), util::simdi()),
             #[cfg(debug_assertions)]
             cekim,
         };
         app.ayar.firma_yukle(&app.v.firma);
         app
+    }
+    /// Programı kullanan kişi bu işi yapabilir mi (tek kişilik kullanımda hep evet).
+    pub fn yapabilir(&self, y: Yetki) -> bool {
+        self.db
+            .oturum
+            .as_ref()
+            .is_none_or(|o| yetki::yapabilir(o.rol, y))
+    }
+    /// Kişinin rolü bu ekranı görebilir mi. Menü, kısayollar ve ekran geçişleri buna bakar.
+    pub fn ekran_acik(&self, e: Ekran) -> bool {
+        let y = match e {
+            Ekran::Panel | Ekran::Fatura | Ekran::Cari | Ekran::Stok => return true,
+            Ekran::Kasa => Yetki::KasaGor,
+            Ekran::Evrak => Yetki::EvrakYaz,
+            Ekran::Gider => Yetki::GiderYaz,
+            Ekran::Personel => Yetki::PersonelYaz,
+            Ekran::Rapor => Yetki::RaporGor,
+            Ekran::Ayar => Yetki::AyarYaz,
+        };
+        self.yapabilir(y)
+    }
+    /// Alış tarafını (alış faturaları, borçlarımız, tedarikçi ekstresi) görebilir mi.
+    pub fn alis_gorur(&self) -> bool {
+        self.yapabilir(Yetki::AlisYaz)
+    }
+    /// Cari bakiyesi; alış tarafını görmeyen kişiye borcumuz gösterilmez, yalnız alacağımız.
+    pub fn gorunen_bakiye(&self, cari: i64) -> f64 {
+        let b = self.oz.bakiye(cari);
+        if self.alis_gorur() { b } else { b.max(0.0) }
+    }
+    /// Ekstresi bu kişiye açık mı: alış veya ödeme hareketi olan cari satış rolüne kapalıdır.
+    pub fn ekstre_acik(&self, cari: i64) -> bool {
+        self.alis_gorur() || !hesap::alis_hareketi_var(&self.v, cari)
+    }
+    /// Parola yuvasının kimliği ve adı.
+    pub fn kimlik(&self) -> (i64, String) {
+        match &self.db.oturum {
+            Some(o) => (o.kullanici_id, o.ad.clone()),
+            None => (kilit::YONETICI.0, kilit::YONETICI.1.into()),
+        }
+    }
+    /// Çok kullanıcılı kullanımda ayarlanan süre boyunca girdi yoksa true.
+    fn bosta_kaldi(&mut self, ctx: &egui::Context) -> bool {
+        let sinir = self.v.ayar.kilit_dk as u64 * 60;
+        if self.db.oturum.is_none() || sinir == 0 {
+            self.girdi = (Instant::now(), util::simdi());
+            return false;
+        }
+        let gecen = self
+            .girdi
+            .0
+            .elapsed()
+            .as_secs()
+            .max(util::simdi().saturating_sub(self.girdi.1));
+        if gecen >= sinir {
+            return true;
+        }
+        use egui::Event::*;
+        let var = ctx.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    Key { .. }
+                        | Text(_)
+                        | Paste(_)
+                        | Copy
+                        | Cut
+                        | Ime(_)
+                        | PointerMoved(_)
+                        | PointerButton { .. }
+                        | MouseWheel { .. }
+                        | Touch { .. }
+                        | Zoom(_)
+                )
+            })
+        });
+        if var {
+            self.girdi = (Instant::now(), util::simdi());
+        }
+        ctx.request_repaint_after(Duration::from_secs(if var { sinir } else { sinir - gecen }));
+        false
     }
     pub fn yenile(&mut self) {
         match self.db.yukle() {
@@ -305,6 +461,7 @@ impl App {
             }
             Onay::GeriYukle(p) => sifre::yedek_yukle(self, ctx, &p),
             Onay::DuzYedekSil(l) => ayarlar::duz_yedekleri_sil(self, &l),
+            Onay::KullaniciPasif(id) => kullanicilar::pasiflestir(self, id),
         }
     }
     pub fn tema_sec(&mut self, koyu_tema: bool) {
@@ -333,6 +490,27 @@ impl App {
             .color(palet().menu_yazi)
             .small(),
         );
+        if let Some(o) = &self.db.oturum {
+            let ad = format!("{} · {}", o.ad, o.rol.ad());
+            let mut parola = false;
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui.small_button("Kilitle").clicked() {
+                    self.cikis = Some(Cikis::Kilitle);
+                }
+                parola = ui
+                    .small_button("Parolam")
+                    .on_hover_text("Kendi parolanızı değiştirin")
+                    .clicked();
+            });
+            ui.add(
+                egui::Label::new(RichText::new(ad).small().color(palet().menu_secili_yazi))
+                    .truncate(),
+            );
+            if parola {
+                self.ayar.sifre = Some(sifre::Form::yeni(sifre::Tur::ParolaDegistir));
+            }
+        }
         ui.add_space(10.0);
         let gruplar: [(&str, &[(Ekran, &str)]); 4] = [
             ("Genel", &[(Ekran::Panel, "Ana panel")]),
@@ -356,10 +534,15 @@ impl App {
             ("Analiz", &[(Ekran::Rapor, "Raporlar")]),
         ];
         for (g, liste) in gruplar {
+            if !liste.iter().any(|(e, _)| self.ekran_acik(*e)) {
+                continue;
+            }
             ui.add_space(8.0);
             ui.label(RichText::new(g).color(palet().menu_yazi).size(13.0));
             for (e, ad) in liste {
-                menu_ogesi(ui, &mut self.ekran, *e, ad);
+                if self.ekran_acik(*e) {
+                    menu_ogesi(ui, &mut self.ekran, *e, ad);
+                }
             }
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -375,7 +558,9 @@ impl App {
             ) {
                 self.hakkinda = true;
             }
-            menu_ogesi(ui, &mut self.ekran, Ekran::Ayar, "Ayarlar");
+            if self.ekran_acik(Ekran::Ayar) {
+                menu_ogesi(ui, &mut self.ekran, Ekran::Ayar, "Ayarlar");
+            }
             let koyu = self.v.ayar.koyu_tema;
             if menu_dugmesi(
                 ui,
@@ -391,19 +576,23 @@ impl App {
             ) {
                 self.tema_sec(!koyu);
             }
+            let (kisayollar, ozet) = if self.alis_gorur() {
+                (
+                    KISAYOLLAR.to_string(),
+                    "F2 satış · F3 alış · F4 tahsilat · F5 ödeme",
+                )
+            } else {
+                (satis_kisayollari(), "F2 satış · F4 tahsilat")
+            };
             ui.add_space(4.0);
             ui.label(
                 RichText::new("Klavye kısayolları")
                     .small()
                     .color(palet().menu_yazi),
             )
-            .on_hover_text(KISAYOLLAR);
-            ui.label(
-                RichText::new("F2 satış · F3 alış · F4 tahsilat · F5 ödeme")
-                    .small()
-                    .color(palet().menu_yazi),
-            )
-            .on_hover_text(KISAYOLLAR);
+            .on_hover_text(&kisayollar);
+            ui.label(RichText::new(ozet).small().color(palet().menu_yazi))
+                .on_hover_text(kisayollar);
         });
     }
     /// Açık bir form veya onay penceresi var mı (varken ekran kısayolları çalışmaz).
@@ -417,6 +606,7 @@ impl App {
             || self.evrak.acik()
             || self.personel.acik()
             || self.ayar.acik()
+            || self.kul.acik()
     }
     /// Ekranlar EN_AZ_GENISLIK'e göre yerleştirilir; pencere daha darsa arayüz sığacak kadar küçültülür.
     /// Ölçek değiştiyse true döner (yeni ölçek sonraki karede geçerli olur).
@@ -518,6 +708,19 @@ fn sigan_zum(kullanici: f32, pencere: f32) -> f32 {
 
 const KISAYOLLAR: &str = "F2  Satış faturası\nF3  Alış faturası\nF4  Tahsilat\nF5  Ödeme\nF6  Personel\nCtrl+1 ... Ctrl+9  Menüdeki ekranlar\nYukarı / aşağı ok  Listede gezin\nPage Up / Page Down  10 satır atla\nHome / End  Listenin başı / sonu\nEnter (veya çift tık)  Seçili kaydı aç\nDelete  Seçili kaydı sil (onay sorar)\nCtrl+F  Arama kutusuna git\nTab / Shift+Tab  Sonraki / önceki alan\nCtrl+S  Formu kaydet\nEsc  Pencereyi kapat";
 
+/// Satış rolünde kapalı işlerin kısayolları yazılmaz.
+fn satis_kisayollari() -> String {
+    KISAYOLLAR
+        .lines()
+        .filter(|l| {
+            !["F3", "F5", "F6", "Delete"]
+                .iter()
+                .any(|k| l.starts_with(k))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn menu_ogesi(ui: &mut egui::Ui, sec: &mut Ekran, e: Ekran, ad: &str) {
     let p = palet();
     if menu_dugmesi(
@@ -550,6 +753,10 @@ impl App {
             return;
         }
         self.kisayollar(&ctx);
+        // Bütün geçişler (menü, kısayol, panel) burada süzülür.
+        if !self.ekran_acik(self.ekran) {
+            self.ekran = Ekran::Panel;
+        }
         modal_ayarla(&ctx, self.modal_var());
         egui::Panel::left("menu")
             .resizable(false)
@@ -585,6 +792,7 @@ impl App {
         evrak::formlar(self, &ctx);
         personel::formlar(self, &ctx);
         sifre::formlar(self, &ctx);
+        kullanicilar::formlar(self, &ctx);
         ayarlar::hakkinda(self, &ctx);
         // Silme onayı
         if let Some((soru, o)) = self.onay.clone() {

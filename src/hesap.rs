@@ -304,6 +304,19 @@ pub fn cari_olaylar(v: &Veri, cid: i64) -> Vec<CariOlay> {
     o
 }
 
+/// Cariyle alış tarafında bir hareket var mı: alış, alış iadesi, ödeme, verilen veya ciro edilen evrak.
+pub fn alis_hareketi_var(v: &Veri, cid: i64) -> bool {
+    v.faturalar
+        .iter()
+        .any(|f| f.cari_id == Some(cid) && !f.tur.satis_mi())
+        || v.finler
+            .iter()
+            .any(|x| x.cari_id == Some(cid) && x.tur != "Tahsilat")
+        || v.evraklar
+            .iter()
+            .any(|e| (e.cari_id == Some(cid) && !e.alinan) || e.ciro_id == Some(cid))
+}
+
 /// Vadesi bekleyen çek ve senetler, açık kalem biçiminde (alacak = alınan, portföyde).
 pub fn evrak_kalemleri(v: &Veri) -> Vec<AcikKalem> {
     v.evraklar

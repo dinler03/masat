@@ -317,9 +317,11 @@ fn degistir(
         kopyala(yol, simdiki, &ekli(yol, ".yeni"), yeni_k)?;
         // Kullanıcılar parolalarıyla vardır: şifre kalkınca onlar da kalkar, işlem kaydı kalır.
         yeniyi_duzenle(yol, yeni_k, |c| {
-            c.execute("DELETE FROM kullanici", [])
-                .map(|_| ())
-                .map_err(h)
+            c.execute("DELETE FROM kullanici", []).map_err(h)?;
+            match &db.oturum {
+                Some(o) => kayit_ekle(c, &o.ad, "Şifreleme kaldırıldı", ""),
+                None => Ok(()),
+            }
         })?;
         match yeni {
             Some((a, _)) => a.kaydet(&anahtar_yolu(yol)),
@@ -396,6 +398,14 @@ fn tablo_tasi(kaynak: &Connection, hedef: &Connection, tablo: &str, sutun: &str)
     }
     Ok(())
 }
+fn kayit_ekle(c: &Connection, kim: &str, islem: &str, ozet: &str) -> Sonuc<()> {
+    c.execute(
+        "INSERT INTO islem_kaydi(zaman, kullanici, islem, tablo, kayit_id, ozet) VALUES(?, ?, ?, '', 0, ?)",
+        [&crate::util::zaman(), kim, islem, ozet],
+    )
+    .map(|_| ())
+    .map_err(h)
+}
 /// Geri yükleme kullanıcıları ve işlem kaydını geriye almaz. `kullanicilar` false ise (yedeğin
 /// anahtar dosyası benimsendi) yedekteki kullanıcılar kalır. Geri yükleme de kayda geçer.
 fn kisileri_koru(db: &Db, hedef: &Connection, kullanicilar: bool, yedek: &str) -> Sonuc<()> {
@@ -415,12 +425,7 @@ fn kisileri_koru(db: &Db, hedef: &Connection, kullanicilar: bool, yedek: &str) -
     }
     if var(hedef, "kullanici")? {
         let kim = db.oturum.as_ref().map_or("Açılış ekranı", |o| &o.ad);
-        hedef
-            .execute(
-                "INSERT INTO islem_kaydi(zaman, kullanici, islem, tablo, kayit_id, ozet) VALUES(?, ?, 'Yedek geri yüklendi', '', 0, ?)",
-                [&crate::util::zaman(), kim, yedek],
-            )
-            .map_err(h)?;
+        kayit_ekle(hedef, kim, "Yedek geri yüklendi", yedek)?;
     }
     Ok(())
 }

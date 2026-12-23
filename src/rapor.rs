@@ -1107,3 +1107,48 @@ pub fn gider_raporu(v: &Veri, bas: &str, bit: &str) -> Rapor {
     r.ozet("Toplam gider", format!("{} TL", para(top)));
     r
 }
+
+/// Kullanıcıların işlem kaydı, yeniden eskiye.
+pub fn islem_raporu(l: &[IslemKaydi], bas: &str, bit: &str) -> Rapor {
+    let mut r = Rapor::yeni(
+        "İşlem kaydı",
+        aralik_metni(bas, bit),
+        &[
+            ("Zaman", 22.0, 'L'),
+            ("Kullanıcı", 20.0, 'L'),
+            ("İşlem", 24.0, 'L'),
+            ("Tür", 20.0, 'L'),
+            ("Ayrıntı", 90.0, 'L'),
+        ],
+    );
+    r.yatay = true;
+    for k in l {
+        let (gun, saat) = k.zaman.split_at(k.zaman.len().min(10));
+        let tur = match k.tablo.as_str() {
+            "fatura" => "Fatura",
+            "cari" => "Cari",
+            "urun" => "Ürün",
+            "hesap" => "Hesap",
+            "fin" => "Kasa ve banka",
+            "gider" => "Gider",
+            "duzelt" => "Stok düzeltme",
+            "evrak" => "Çek ve senet",
+            "personel" => "Personel",
+            "personel_hareket" => "Personel hareketi",
+            "firma" => "Firma bilgileri",
+            "ayar" => "Ayarlar",
+            _ => "",
+        };
+        r.ekle(
+            vec![
+                format!("{}{}", tarih(gun), saat.get(..6).unwrap_or(saat)),
+                k.kullanici.clone(),
+                k.islem.clone(),
+                tur.into(),
+                k.ozet.clone(),
+            ],
+            if k.islem == "Silindi" { 1 } else { 0 },
+        );
+    }
+    r
+}

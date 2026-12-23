@@ -2,6 +2,7 @@
 // Copyright (C) 2026 dinler03
 use super::*;
 use crate::db::*;
+use crate::yetki::Yetki;
 use crate::{App, Ekran, Onay};
 use egui_extras::{Size, StripBuilder};
 
@@ -68,6 +69,13 @@ struct GiderForm {
 
 /// Tahsilat / tediye / virman formunu açar (F4, F5 ve cari ekranından).
 pub fn fin_ac(app: &mut App, tur: &str, cari: Option<i64>) {
+    if !app.yapabilir(if tur == "Tahsilat" {
+        Yetki::TahsilatYaz
+    } else {
+        Yetki::FinansYaz
+    }) {
+        return;
+    }
     let hesap = app
         .kasa
         .secili
@@ -587,7 +595,7 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
             "Tediye" => "Ödeme yap",
             _ => "Hesaplar arası virman",
         };
-        let bakiye = f.cari.map(|c| app.oz.bakiye(c));
+        let bakiye = f.cari.map(|c| app.gorunen_bakiye(c));
         let kapat = pencere(ctx, "fin_form", baslik, 480.0, |ui| {
             form_izgara(ui, "ff", |ui| {
                 if f.tur == "Virman" {

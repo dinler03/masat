@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 dinler03
-//! Açılıştaki parola ekranı. Şifreli veritabanı açılana kadar programın geri kalanı kurulmaz;
+//! Açılıştaki giriş ekranı; kullanıcı ekranı kilitlediğinde de bu gelir. Şifreli veritabanı açılana kadar programın geri kalanı kurulmaz;
 //! açılamazsa boş veritabanına düşülmez, ne olduğu ve yedekten dönme yolu gösterilir.
 use super::*;
 use crate::anahtar::{AnahtarDosyasi, Kdf, PAROLA_EN_AZ, VeriAnahtari, kod_duzelt};
 use crate::db::{Db, Sonuc};
 use crate::kasa_dosya::{self, Acilis, Sifre, YedekTuru};
+use crate::yetki;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use zeroize::Zeroizing;
 
-/// 1.5.0'da tek parola vardır; adı ve kimliği sabittir.
+/// Kullanıcı tanımlı değilken tek parolanın sahibi; kullanıcılar açılınca ilk yönetici olur.
 pub const YONETICI: (i64, &str) = (1, "Yönetici");
 
 /// Ayrı iş parçacığında süren uzun iş; ekran donmaz.
@@ -73,28 +74,50 @@ pub enum Hata {
 }
 pub enum Cevap {
     Acildi(Box<Acilan>),
-    KodDogru(VeriAnahtari),
+    /// Parola doğru, ama yöneticinin koyduğu geçici parola; kişi kendi parolasını koymalı.
+    Degismeli(Box<Acilan>),
+    IlkParolaOlmadi(Box<Acilan>, String),
+    /// Kurtarma kodu doğru; parolası yenilenebilecek yöneticiler.
+    KodDogru(VeriAnahtari, Vec<(i64, String)>),
+    /// Veritabanı hazır, ama kimin girdiği belli değil: giriş ekranı gösterilir.
+    Giris(AnahtarDosyasi, String),
     Hata(Hata),
 }
-fn dosyayi_ac(yol: &Path, a: AnahtarDosyasi, k: VeriAnahtari, mesaj: &str) -> Cevap {
-    let ac = || -> Sonuc<Db> {
-        let d = Db::ac(yol, Some(&k))?;
-        d.yukle()?;
-        Ok(d)
+/// Veritabanını açar ve okur; önceki değişimden kalan artıkları temizler.
+fn dosyayi_ac(yol: &Path, a: &AnahtarDosyasi, k: &VeriAnahtari) -> Result<Db, Cevap> {
+    let d = Db::ac(yol, Some(k))
+        .and_then(|d| d.yukle().map(|_| d))
+        .map_err(|e| {
+            Cevap::Hata(Hata::Dosya(format!(
+                "Parola doğru, ama veritabanı açılamadı: {e}"
+            )))
+        })?;
+    kasa_dosya::temizle(yol, true);
+    a.onar(&kasa_dosya::anahtar_yolu(yol));
+    Ok(d)
+}
+/// Parolası doğrulanan kişinin oturumuyla açar.
+fn girisle(yol: &Path, a: AnahtarDosyasi, k: VeriAnahtari, kim: i64) -> Cevap {
+    let mut db = match dosyayi_ac(yol, &a, &k) {
+        Ok(d) => d,
+        Err(c) => return c,
     };
-    match ac() {
-        Ok(db) => {
-            kasa_dosya::temizle(yol, true);
-            a.onar(&kasa_dosya::anahtar_yolu(yol));
-            Cevap::Acildi(Box::new(Acilan {
-                db,
-                sifre: Some((a, k)),
-                mesaj: mesaj.into(),
-            }))
-        }
-        Err(e) => Cevap::Hata(Hata::Dosya(format!(
-            "Parola doğru, ama veritabanı açılamadı: {e}"
-        ))),
+    let degismeli = match db.giris(kim) {
+        Ok(d) => d,
+        Err(e) => return Cevap::Hata(Hata::Giris(e)),
+    };
+    if !degismeli {
+        let _ = db.olay("Giriş", "");
+    }
+    let acilan = Box::new(Acilan {
+        db,
+        sifre: Some((a, k)),
+        mesaj: String::new(),
+    });
+    if degismeli {
+        Cevap::Degismeli(acilan)
+    } else {
+        Cevap::Acildi(acilan)
     }
 }
 
@@ -103,6 +126,8 @@ enum Adim {
     Giris,
     Kod,
     YeniParola,
+    /// Geçici parolayla girildi.
+    IlkParola,
     Sorun,
     /// Program başka bir pencerede açık.
     ZatenAcik,
@@ -117,6 +142,13 @@ pub struct Durum {
     yeni: Zeroizing<String>,
     tekrar: Zeroizing<String>,
     anahtar: Option<VeriAnahtari>,
+    /// Giriş yapan veya parolası yenilenecek kullanıcı.
+    kim: i64,
+    yoneticiler: Vec<(i64, String)>,
+    /// Geçici parolayla açılan veritabanı; yeni parola konunca verilir.
+    ilk: Option<Box<Acilan>>,
+    /// Giriş ekranının üstünde görünen bilgi.
+    mesaj: String,
     /// Sorun ekranında seçilen şifreli yedek.
     yedek: Option<PathBuf>,
     hata: String,
@@ -131,6 +163,7 @@ impl Durum {
             Acilis::Sorun(s) => (Adim::Sorun, Default::default(), s),
             Acilis::Yeni | Acilis::Duz => return None,
         };
+        let kim = dosya.kullanicilar().first().map_or(YONETICI.0, |k| k.0);
         Some(Durum {
             yol: yol.into(),
             adim,
@@ -141,6 +174,10 @@ impl Durum {
             yeni: Default::default(),
             tekrar: Default::default(),
             anahtar: None,
+            kim,
+            yoneticiler: vec![],
+            ilk: None,
+            mesaj: String::new(),
             yedek: None,
             hata: String::new(),
             is: None,
@@ -151,6 +188,30 @@ impl Durum {
         let mut d = Durum::yeni(yol, Acilis::Sorun(String::new())).expect("sorun ekranı");
         d.adim = Adim::ZatenAcik;
         d
+    }
+    /// Program açıkken kilitlenince veya oturum kapanınca gelen giriş ekranı.
+    pub fn giris(yol: &Path, a: AnahtarDosyasi, kim: Option<i64>, mesaj: &str) -> Self {
+        let mut d = Durum::yeni(yol, Acilis::Sifreli(a)).expect("giriş ekranı");
+        if let Some(k) = kim {
+            d.kim = k;
+        }
+        d.mesaj = mesaj.into();
+        d
+    }
+    #[cfg(test)]
+    pub fn sec(&mut self, kim: i64) {
+        self.kim = kim;
+    }
+    #[cfg(test)]
+    pub fn temizle_parolalar(&mut self) {
+        self.yeni = Default::default();
+        self.tekrar = Default::default();
+        self.hata.clear();
+        self.odakla = true;
+    }
+    #[cfg(test)]
+    pub fn ilk_parola_mi(&self) -> bool {
+        self.adim == Adim::IlkParola
     }
     pub fn yol(&self) -> PathBuf {
         self.yol.clone()
@@ -178,7 +239,21 @@ impl Durum {
     fn cevap(&mut self, c: Cevap) -> Option<Acilan> {
         match c {
             Cevap::Acildi(a) => return Some(*a),
-            Cevap::KodDogru(k) => {
+            Cevap::Degismeli(a) => {
+                self.ilk = Some(a);
+                self.yeni = Default::default();
+                self.tekrar = Default::default();
+                self.git(Adim::IlkParola);
+            }
+            Cevap::IlkParolaOlmadi(a, e) => {
+                self.ilk = Some(a);
+                self.hata = e;
+                self.odakla = true;
+            }
+            Cevap::Giris(a, m) => *self = Durum::giris(&self.yol, a, None, &m),
+            Cevap::KodDogru(k, y) => {
+                self.kim = y.first().map_or(YONETICI.0, |k| k.0);
+                self.yoneticiler = y;
                 self.anahtar = Some(k);
                 self.kod = Default::default();
                 self.git(Adim::YeniParola);
@@ -235,6 +310,7 @@ pub fn goster(d: &mut Durum, ui: &mut Ui) -> Option<Acilan> {
                                 Adim::Giris => onay = giris(d, ui),
                                 Adim::Kod => onay = kod(d, ui),
                                 Adim::YeniParola => onay = yeni_parola(d, ui),
+                                Adim::IlkParola => onay = ilk_parola(d, ui),
                                 Adim::Sorun => onay = sorun(d, ui),
                                 Adim::ZatenAcik => {
                                     alt_baslik(ui, "Masat zaten açık");
@@ -273,7 +349,22 @@ fn alan(ui: &mut Ui, etiket: &str, s: &mut String, odakla: bool) -> bool {
     r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 fn giris(d: &mut Durum, ui: &mut Ui) -> bool {
-    alt_baslik(ui, "Parolanızı girin");
+    if !d.mesaj.is_empty() {
+        ui.label(RichText::new(&d.mesaj).color(palet().yesil));
+        ui.add_space(6.0);
+    }
+    let kisiler = d.dosya.kullanicilar();
+    if kisiler.len() > 1 {
+        alt_baslik(ui, "Kim giriyor?");
+        if kisi_sec(ui, &kisiler, &mut d.kim) {
+            d.parola = Default::default();
+            d.hata.clear();
+            d.odakla = true;
+        }
+        ui.add_space(8.0);
+    } else {
+        alt_baslik(ui, "Parolanızı girin");
+    }
     let odakla = std::mem::take(&mut d.odakla);
     let mut onay = alan(ui, "Parola", &mut d.parola, odakla);
     ui.add_space(8.0);
@@ -281,6 +372,46 @@ fn giris(d: &mut Durum, ui: &mut Ui) -> bool {
         onay |= ui.add(birincil("Aç")).clicked();
         if ui.button("Parolamı unuttum").clicked() {
             d.git(Adim::Kod);
+        }
+    });
+    onay
+}
+/// Tıklanabilir ad listesi; seçim değişince true.
+fn kisi_sec(ui: &mut Ui, kisiler: &[(i64, String)], kim: &mut i64) -> bool {
+    let mut degisti = false;
+    egui::ScrollArea::vertical()
+        .max_height(190.0)
+        .show(ui, |ui| {
+            for (id, ad) in kisiler {
+                let p = palet();
+                if menu_dugmesi(
+                    ui,
+                    ad,
+                    *id == *kim,
+                    (p.ink, p.menu_secili_yazi),
+                    (p.zemin_2, p.menu_secili),
+                    egui::vec2(ui.available_width() - 12.0, 32.0),
+                ) {
+                    *kim = *id;
+                    degisti = true;
+                }
+            }
+        });
+    degisti
+}
+fn ilk_parola(d: &mut Durum, ui: &mut Ui) -> bool {
+    alt_baslik(ui, "Kendi parolanızı belirleyin");
+    ui.label("Girdiğiniz parolayı yöneticiniz koydu. Devam etmek için yalnız sizin bileceğiniz bir parola yazın.");
+    let odakla = std::mem::take(&mut d.odakla);
+    alan(ui, "Yeni parola (en az 8 karakter)", &mut d.yeni, odakla);
+    let mut onay = alan(ui, "Yeni parola, tekrar", &mut d.tekrar, false);
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        onay |= ui.add(birincil("Kaydet ve gir")).clicked();
+        if ui.button("Vazgeç").clicked() {
+            d.ilk = None;
+            d.parola = Default::default();
+            d.git(Adim::Giris);
         }
     });
     onay
@@ -305,6 +436,12 @@ fn kod(d: &mut Durum, ui: &mut Ui) -> bool {
 fn yeni_parola(d: &mut Durum, ui: &mut Ui) -> bool {
     alt_baslik(ui, "Yeni parola belirleyin");
     ui.label("Kurtarma kodunuz doğru. Kod geçerli kalır; yeni parolanızı yazın.");
+    if d.yoneticiler.len() > 1 {
+        ui.label(RichText::new("Hangi yöneticinin parolası yenilensin?").color(palet().soluk));
+        d.odakla |= kisi_sec(ui, &d.yoneticiler, &mut d.kim);
+    } else if let Some((_, ad)) = d.yoneticiler.first() {
+        ui.label(format!("Kullanıcı: {ad}"));
+    }
     let odakla = std::mem::take(&mut d.odakla);
     alan(ui, "Yeni parola (en az 8 karakter)", &mut d.yeni, odakla);
     let mut onay = alan(ui, "Yeni parola, tekrar", &mut d.tekrar, false);
@@ -380,11 +517,45 @@ fn uygula(d: &mut Durum, ctx: &egui::Context) {
     let yanlis = |s: &str| Cevap::Hata(Hata::Giris(s.into()));
     match d.adim {
         Adim::Giris => {
-            let p = d.parola.clone();
+            let (p, kim) = (d.parola.clone(), d.kim);
+            d.is = Some(Is::baslat(ctx, move || match dosya.parola_ac(kim, &p) {
+                Some(k) => girisle(&yol, dosya, k, kim),
+                None => yanlis("Parola yanlış."),
+            }));
+        }
+        Adim::IlkParola => {
+            let denet = if *d.yeni == *d.parola {
+                Err("Yöneticinin koyduğundan farklı bir parola yazın.".into())
+            } else {
+                yeni_parola_denetle(&d.yeni, &d.tekrar)
+            };
+            if let Err(e) = denet {
+                d.hata = e;
+                return;
+            }
+            let Some(mut ilk) = d.ilk.take() else { return };
+            let p = d.yeni.clone();
             d.is = Some(Is::baslat(ctx, move || {
-                match dosya.parola_ac(YONETICI.0, &p) {
-                    Some(k) => dosyayi_ac(&yol, dosya, k, ""),
-                    None => yanlis("Parola yanlış."),
+                let r = match (&ilk.db.oturum, &mut ilk.sifre) {
+                    (Some(o), Some((a, k))) => yetki::parola_yenile(
+                        &ilk.db,
+                        a,
+                        &yol,
+                        o.kullanici_id,
+                        &o.ad,
+                        &p,
+                        k,
+                        Kdf::GUCLU,
+                    ),
+                    _ => Err("Oturum açık değil.".into()),
+                };
+                match r {
+                    Ok(()) => {
+                        let _ = ilk.db.olay("Giriş", "");
+                        ilk.mesaj = "Yeni parolanız kaydedildi.".into();
+                        Cevap::Acildi(ilk)
+                    }
+                    Err(e) => Cevap::IlkParolaOlmadi(ilk, e),
                 }
             }));
         }
@@ -394,9 +565,17 @@ fn uygula(d: &mut Durum, ctx: &egui::Context) {
                 return;
             }
             let kod = d.kod.clone();
-            d.is = Some(Is::baslat(ctx, move || match dosya.kurtarma_ac(&kod) {
-                Some(k) => Cevap::KodDogru(k),
-                None => yanlis("Bu kod geçerli değil. Daha yeni bir kod almış olabilirsiniz."),
+            d.is = Some(Is::baslat(ctx, move || {
+                let Some(k) = dosya.kurtarma_ac(&kod) else {
+                    return yanlis("Bu kod geçerli değil. Daha yeni bir kod almış olabilirsiniz.");
+                };
+                match dosyayi_ac(&yol, &dosya, &k) {
+                    Ok(db) => match yetki::kurtarilabilir(&db) {
+                        Ok(y) => Cevap::KodDogru(k, y),
+                        Err(e) => Cevap::Hata(Hata::Dosya(e)),
+                    },
+                    Err(c) => c,
+                }
             }));
         }
         Adim::YeniParola => {
@@ -405,14 +584,19 @@ fn uygula(d: &mut Durum, ctx: &egui::Context) {
                 return;
             }
             let Some(k) = d.anahtar.clone() else { return };
-            let p = d.yeni.clone();
+            let (p, kim) = (d.yeni.clone(), d.kim);
             d.is = Some(Is::baslat(ctx, move || {
                 let mut a = dosya;
-                match a
-                    .parola_yaz(YONETICI.0, YONETICI.1, &p, &k, Kdf::GUCLU)
-                    .and_then(|_| a.kaydet(&kasa_dosya::anahtar_yolu(&yol)))
-                {
-                    Ok(_) => dosyayi_ac(&yol, a, k, "Yeni parolanız kaydedildi."),
+                let mut db = match dosyayi_ac(&yol, &a, &k) {
+                    Ok(d) => d,
+                    Err(c) => return c,
+                };
+                match yetki::kurtar(&mut db, &mut a, &yol, kim, &p, &k, Kdf::GUCLU) {
+                    Ok(()) => Cevap::Acildi(Box::new(Acilan {
+                        db,
+                        sifre: Some((a, k)),
+                        mesaj: "Yeni parolanız kaydedildi.".into(),
+                    })),
                     Err(e) => Cevap::Hata(Hata::Giris(e)),
                 }
             }));
@@ -424,6 +608,21 @@ fn uygula(d: &mut Durum, ctx: &egui::Context) {
             d.is = Some(Is::baslat(ctx, move || yedekten(&yol, &p, &parola)));
         }
     }
+}
+/// Yedeğin parolası kimin olduğunu söylemez: kullanıcı tanımlıysa giriş ekranına geçilir.
+fn gir_veya_sor(yol: &Path, a: AnahtarDosyasi, k: VeriAnahtari, mesaj: &str) -> Cevap {
+    let db = match dosyayi_ac(yol, &a, &k) {
+        Ok(d) => d,
+        Err(c) => return c,
+    };
+    if db.kullanici_var().unwrap_or(true) {
+        return Cevap::Giris(a, mesaj.into());
+    }
+    Cevap::Acildi(Box::new(Acilan {
+        db,
+        sifre: Some((a, k)),
+        mesaj: mesaj.into(),
+    }))
 }
 pub fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
     let anahtar = match kasa_dosya::yedek_oku(p) {
@@ -439,7 +638,7 @@ pub fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
                     && Db::ac(yol, Some(&k)).and_then(|d| d.yukle()).is_ok()
                     && a.kaydet(&kasa_dosya::anahtar_yolu(yol)).is_ok()
                 {
-                    return dosyayi_ac(
+                    return gir_veya_sor(
                         yol,
                         a,
                         k,
@@ -455,7 +654,9 @@ pub fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
         let guvenlik = ayarlar::yedek_yolu(yol, "_acilamayan", false)?;
         let mut db = Db::gecici()?;
         let sifre = kasa_dosya::geri_yukle(&mut db, yol, p, &guvenlik, anahtar.as_ref(), &None)?;
-        let mesaj = if sifre.is_some() {
+        let mesaj = if db.kullanici_var()? {
+            "Yedek geri yüklendi. Kullanıcılar ve parolaları bu yedekteki halleridir; giriş yapın."
+        } else if sifre.is_some() {
             "Yedek geri yüklendi. Bundan sonra bu yedeğin parolası geçerli."
         } else {
             "Yedek geri yüklendi. Bu yedek şifresizdi; şifrelemeyi Ayarlar'dan yeniden açabilirsiniz."
@@ -467,6 +668,11 @@ pub fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
         })
     };
     match don() {
+        Ok(Acilan {
+            db,
+            sifre: Some((a, _)),
+            mesaj,
+        }) if db.kullanici_var().unwrap_or(true) => Cevap::Giris(a, mesaj),
         Ok(a) => Cevap::Acildi(Box::new(a)),
         Err(e) => Cevap::Hata(Hata::Giris(e)),
     }
@@ -477,6 +683,22 @@ pub fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
 pub fn cekim(ad: &str) -> Option<Durum> {
     if ad == "22_zaten_acik" {
         return Some(Durum::zaten_acik(&veri_dir().join("masat.db")));
+    }
+    if ad == "23_giris" {
+        let mut a = AnahtarDosyasi::default();
+        let (k, kdf) = (
+            VeriAnahtari::yeni().ok()?,
+            Kdf {
+                kib: 64,
+                tur: 1,
+                is: 1,
+            },
+        );
+        for (i, ad) in ["Ahmet", "Zeynep (muhasebe)", "Tezgâh"].iter().enumerate() {
+            a.parola_yaz(i as i64 + 1, ad, "örnek parola", &k, kdf)
+                .ok()?;
+        }
+        return Some(Durum::giris(&veri_dir().join("masat.db"), a, Some(3), ""));
     }
     let a = if ad == "21_acilamadi" {
         Acilis::Sorun(

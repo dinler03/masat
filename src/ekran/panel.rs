@@ -3,6 +3,7 @@
 use super::*;
 use crate::db::Tur;
 use crate::hesap::*;
+use crate::yetki::Yetki;
 use crate::{App, Ekran};
 
 pub fn goster(app: &mut App, ui: &mut Ui) {
@@ -10,6 +11,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     baslik(ui, "Ana panel", |ui| {
         ui.label(RichText::new(tarih(&bugun)).color(palet().soluk));
     });
+    let (kasa_gorur, alis_gorur) = (app.yapabilir(Yetki::KasaGor), app.alis_gorur());
     let v = &app.v;
     let oz = &app.oz;
     let satis: f64 = v
@@ -31,28 +33,28 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     };
     let alacak: f64 = oz.cari.values().filter(|b| **b > 0.0).sum();
     let borc: f64 = -oz.cari.values().filter(|b| **b < 0.0).sum::<f64>();
-    kartlar(
-        ui,
-        &[
-            ("Bugünkü satış", format!("{} TL", para(satis)), palet().ink),
-            ("Kasa", format!("{} TL", para(tur_top("Kasa"))), palet().ink),
-            (
-                "Banka ve POS",
-                format!("{} TL", para(tur_top("Banka") + tur_top("POS"))),
-                palet().ink,
-            ),
-            ("Alacaklar", format!("{} TL", para(alacak)), palet().yesil),
-            (
-                "Borçlar",
-                format!("{} TL", para(borc)),
-                if borc > 0.0 {
-                    palet().kirmizi
-                } else {
-                    palet().ink
-                },
-            ),
-        ],
-    );
+    let mut k = vec![("Bugünkü satış", format!("{} TL", para(satis)), palet().ink)];
+    if kasa_gorur {
+        k.push(("Kasa", format!("{} TL", para(tur_top("Kasa"))), palet().ink));
+        k.push((
+            "Banka ve POS",
+            format!("{} TL", para(tur_top("Banka") + tur_top("POS"))),
+            palet().ink,
+        ));
+    }
+    k.push(("Alacaklar", format!("{} TL", para(alacak)), palet().yesil));
+    if alis_gorur {
+        k.push((
+            "Borçlar",
+            format!("{} TL", para(borc)),
+            if borc > 0.0 {
+                palet().kirmizi
+            } else {
+                palet().ink
+            },
+        ));
+    }
+    kartlar(ui, &k);
     ui.add_space(10.0);
 
     let ufuk = gun_ekle(&bugun, 7);
@@ -61,7 +63,12 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         // Belirsiz vadeli kalemler "vadesi gelen" sayılmaz.
         let mut k: Vec<AcikKalem> = tum_acik_kalemler(v)
             .into_iter()
-            .chain(evrak_kalemleri(v))
+            .filter(|k| alis_gorur || !alis_belgesi(v, k))
+            .chain(if app.yapabilir(Yetki::EvrakYaz) {
+                evrak_kalemleri(v)
+            } else {
+                vec![]
+            })
             .filter(|k| vadeli(&k.vade) && k.vade <= ufuk)
             .collect();
         k.sort_by(|a, b| a.vade.cmp(&b.vade));
@@ -146,7 +153,13 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             ]
         })
         .collect();
-    let son: Vec<&crate::db::Fatura> = v.faturalar.iter().rev().take(8).collect();
+    let son: Vec<&crate::db::Fatura> = v
+        .faturalar
+        .iter()
+        .rev()
+        .filter(|f| alis_gorur || f.tur.satis_mi())
+        .take(8)
+        .collect();
     let son_sat: Vec<Vec<String>> = son
         .iter()
         .map(|f| {
@@ -219,38 +232,40 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             git = Some(Ekran::Stok);
         }
 
-        alt_baslik(
-            &mut c[1],
-            if vt {
-                "Vadesi gelen ödemeler (7 gün)"
-            } else {
-                "En yüksek borçlar"
-            },
-        );
-        if oa.is_empty() {
-            c[1].label(
-                RichText::new(if vt {
-                    "Bu hafta ödenecek borç yok."
+        if alis_gorur {
+            alt_baslik(
+                &mut c[1],
+                if vt {
+                    "Vadesi gelen ödemeler (7 gün)"
                 } else {
-                    "Borçlu olduğunuz cari yok."
-                })
-                .color(palet().soluk),
+                    "En yüksek borçlar"
+                },
             );
-        } else if tablo_renkli(
-            &mut c[1],
-            "p_tdy",
-            &kol("Tedarikçi"),
-            &oa,
-            &ov,
-            None,
-            190.0,
-            &borc_rengi,
-        )
-        .is_some()
-        {
-            git = Some(Ekran::Cari);
+            if oa.is_empty() {
+                c[1].label(
+                    RichText::new(if vt {
+                        "Bu hafta ödenecek borç yok."
+                    } else {
+                        "Borçlu olduğunuz cari yok."
+                    })
+                    .color(palet().soluk),
+                );
+            } else if tablo_renkli(
+                &mut c[1],
+                "p_tdy",
+                &kol("Tedarikçi"),
+                &oa,
+                &ov,
+                None,
+                190.0,
+                &borc_rengi,
+            )
+            .is_some()
+            {
+                git = Some(Ekran::Cari);
+            }
+            c[1].add_space(8.0);
         }
-        c[1].add_space(8.0);
         alt_baslik(&mut c[1], "Son faturalar");
         let son_h = (c[1].available_height() - 44.0).max(120.0);
         if son_sat.is_empty() {
@@ -280,4 +295,10 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     if let Some(e) = git {
         app.ekran = e;
     }
+}
+/// Alış iadesinden doğan alacak: satış rolü alış belgelerini görmez.
+fn alis_belgesi(v: &crate::db::Veri, k: &AcikKalem) -> bool {
+    v.faturalar
+        .iter()
+        .any(|f| f.cari_id == Some(k.cari_id) && f.no == k.belge && !f.tur.satis_mi())
 }

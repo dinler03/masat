@@ -205,7 +205,12 @@ impl Db {
         self.oturum = None;
         let l = self.kullanicilar()?;
         if l.is_empty() {
-            return Ok(false);
+            // Kullanıcısız veritabanını yalnız tek parolanın sahibi açar.
+            return if id == crate::ekran::kilit::YONETICI.0 {
+                Ok(false)
+            } else {
+                Err("Bu kullanıcı veritabanında yok. Yöneticinize danışın.".into())
+            };
         }
         let k = l
             .into_iter()

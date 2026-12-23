@@ -2,6 +2,7 @@
 // Copyright (C) 2026 dinler03
 use super::*;
 use crate::db::*;
+use crate::yetki::Yetki;
 use crate::{App, Onay};
 use egui_extras::{Size, StripBuilder};
 
@@ -53,8 +54,12 @@ const DUZELT_TURLERI: [&str; 4] = [
 
 pub fn goster(app: &mut App, ui: &mut Ui) {
     let mut yeni = false;
+    let (maliyet_gorur, yazabilir) = (
+        app.yapabilir(Yetki::MaliyetGor),
+        app.yapabilir(Yetki::StokYaz),
+    );
     baslik(ui, "Stok", |ui| {
-        if ui.add(birincil("Yeni ürün")).clicked() {
+        if yazabilir && ui.add(birincil("Yeni ürün")).clicked() {
             yeni = true;
         }
     });
@@ -75,26 +80,24 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         .iter()
         .filter(|u| u.min_stok > 0.0 && oz.miktar(u.id) <= u.min_stok)
         .count();
-    kartlar(
-        ui,
-        &[
-            ("Ürün sayısı", v.urunler.len().to_string(), palet().ink),
-            (
-                "Stok değeri (maliyet)",
-                format!("{} TL", para(deger)),
-                palet().ink,
-            ),
-            (
-                "Stoğu azalan",
-                azalan.to_string(),
-                if azalan > 0 {
-                    palet().kirmizi
-                } else {
-                    palet().ink
-                },
-            ),
-        ],
-    );
+    let mut k = vec![("Ürün sayısı", v.urunler.len().to_string(), palet().ink)];
+    if maliyet_gorur {
+        k.push((
+            "Stok değeri (maliyet)",
+            format!("{} TL", para(deger)),
+            palet().ink,
+        ));
+    }
+    k.push((
+        "Stoğu azalan",
+        azalan.to_string(),
+        if azalan > 0 {
+            palet().kirmizi
+        } else {
+            palet().ink
+        },
+    ));
+    kartlar(ui, &k);
     ui.add_space(4.0);
     let mut kategoriler: Vec<String> = v
         .urunler
@@ -131,7 +134,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                         .any(|x| kucuk(x).contains(&ara)))
         })
         .collect();
-    let kol: Vec<(String, f64, char)> = [
+    let mut kol: Vec<(String, f64, char)> = [
         ("Kod", 13.0, 'L'),
         ("Ürün", 33.0, 'L'),
         ("Mevcut", 20.0, 'R'),
@@ -141,7 +144,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     .iter()
     .map(|k| (k.0.to_string(), k.1, k.2))
     .collect();
-    let sat: Vec<Vec<String>> = ul
+    let mut sat: Vec<Vec<String>> = ul
         .iter()
         .map(|u| {
             vec![
@@ -153,6 +156,12 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             ]
         })
         .collect();
+    if !maliyet_gorur {
+        kol.remove(3);
+        for s in &mut sat {
+            s.remove(3);
+        }
+    }
     let vurgu: Vec<u8> = ul
         .iter()
         .map(|u| {
@@ -226,46 +235,52 @@ fn detay(app: &mut App, ui: &mut Ui) {
         .color(palet().soluk),
     );
     let m = oz.miktar(u.id);
-    kartlar(
-        ui,
-        &[
-            (
-                "Mevcut stok",
-                format!("{} {}", miktar(m), u.birim),
-                if u.min_stok > 0.0 && m <= u.min_stok {
-                    palet().kirmizi
-                } else {
-                    palet().ink
-                },
-            ),
-            (
-                "Ortalama maliyet",
-                format!("{} TL", para(oz.ort(u.id))),
-                palet().ink,
-            ),
-            (
-                "Alış / satış",
-                format!("{} / {}", para(u.alis), para(u.satis)),
-                palet().ink,
-            ),
-        ],
+    let (maliyet_gorur, yazabilir, silebilir) = (
+        app.yapabilir(Yetki::MaliyetGor),
+        app.yapabilir(Yetki::StokYaz),
+        app.yapabilir(Yetki::Sil),
     );
+    let mut k = vec![(
+        "Mevcut stok",
+        format!("{} {}", miktar(m), u.birim),
+        if u.min_stok > 0.0 && m <= u.min_stok {
+            palet().kirmizi
+        } else {
+            palet().ink
+        },
+    )];
+    if maliyet_gorur {
+        k.push((
+            "Ortalama maliyet",
+            format!("{} TL", para(oz.ort(u.id))),
+            palet().ink,
+        ));
+        k.push((
+            "Alış / satış",
+            format!("{} / {}", para(u.alis), para(u.satis)),
+            palet().ink,
+        ));
+    } else {
+        k.push(("Satış fiyatı", format!("{} TL", para(u.satis)), palet().ink));
+    }
+    kartlar(ui, &k);
     let mut islem = std::mem::take(&mut app.stok.klavye);
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .add(birincil("Stok düzelt"))
-            .on_hover_text("Sayım farkı, fire veya açılış stoğu")
-            .clicked()
+        if yazabilir
+            && ui
+                .add(birincil("Stok düzelt"))
+                .on_hover_text("Sayım farkı, fire veya açılış stoğu")
+                .clicked()
         {
             islem = 1;
         }
-        if ui.button("Hareket dökümü (PDF)").clicked() {
+        if maliyet_gorur && ui.button("Hareket dökümü (PDF)").clicked() {
             islem = 2;
         }
-        if ui.button("Düzenle").clicked() {
+        if yazabilir && ui.button("Düzenle").clicked() {
             islem = 3;
         }
-        if ui.button("Sil").clicked() {
+        if silebilir && ui.button("Sil").clicked() {
             islem = 4;
         }
     });
@@ -274,15 +289,17 @@ fn detay(app: &mut App, ui: &mut Ui) {
         ui.colored_label(palet().kirmizi, "Tarih GG.AA.YYYY biçiminde olmalı.");
         return;
     };
-    let r = crate::rapor::stok_ekstre(&app.v, Some(u.id), &bas, &bit).sutun_cikar(&[
-        "Ürün",
-        "Belge",
-        "Birim fiyat",
-    ]);
+    // Cari sütunu tedarikçiyi, birim fiyat alış fiyatını gösterir; satış rolünde ikisi de yoktur.
+    let gizli: &[&str] = if maliyet_gorur {
+        &["Ürün", "Belge", "Birim fiyat"]
+    } else {
+        &["Ürün", "Belge", "Birim fiyat", "Cari / açıklama"]
+    };
+    let r = crate::rapor::stok_ekstre(&app.v, Some(u.id), &bas, &bit).sutun_cikar(gizli);
     let h = ui.available_height() - 6.0;
     rapor_goster(ui, "s_hareket", &r, h);
     match islem {
-        1 => {
+        1 if yazabilir => {
             app.stok.duzelt = Some(DuzeltForm {
                 urun: u.id,
                 tarih: tarih(&bugun()),
@@ -290,12 +307,12 @@ fn detay(app: &mut App, ui: &mut Ui) {
                 ..Default::default()
             })
         }
-        2 => {
+        2 if maliyet_gorur => {
             let r = crate::rapor::stok_ekstre(&app.v, Some(u.id), &bas, &bit);
             let b = crate::pdf::rapor(&r, &app.v.firma);
             app.pdf(&format!("stok_{}", u.ad), b);
         }
-        3 => {
+        3 if yazabilir => {
             app.stok.form = Some(Form {
                 id: u.id,
                 kod: u.kod,
@@ -310,7 +327,7 @@ fn detay(app: &mut App, ui: &mut Ui) {
                 acilis: String::new(),
             })
         }
-        4 => app.onayla(
+        4 if silebilir => app.onayla(
             format!(
                 "{} ürünü silinecek. Faturalarda geçen ürün silinemez. Bu işlem geri alınamaz.",
                 u.ad

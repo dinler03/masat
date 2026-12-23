@@ -3,6 +3,7 @@
 use super::*;
 use crate::db::*;
 use crate::hesap::*;
+use crate::yetki::Yetki;
 use crate::{App, Ekran, Onay};
 use std::collections::HashSet;
 
@@ -48,6 +49,9 @@ const VADE_BELIRSIZ: usize = 1;
 const VADE_GUN: usize = 2;
 
 pub fn yeni(app: &mut App, tur: Tur) {
+    if !app.yapabilir(tur.yetki()) {
+        return;
+    }
     let kasa = app.v.hesaplar.first().map(|h| h.id);
     app.fat.ed = Some(Editor {
         no: app.v.sonraki_no(tur),
@@ -61,7 +65,12 @@ pub fn yeni(app: &mut App, tur: Tur) {
     app.ekran = Ekran::Fatura;
 }
 pub(crate) fn duzenle(app: &mut App, id: i64) {
-    let Some(f) = app.v.faturalar.iter().find(|f| f.id == id) else {
+    let Some(f) = app
+        .v
+        .faturalar
+        .iter()
+        .find(|f| f.id == id && app.yapabilir(f.tur.yetki()))
+    else {
         return;
     };
     let mut satirlar: Vec<SatirEd> = f
@@ -126,16 +135,17 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
 
 fn liste(app: &mut App, ui: &mut Ui) {
     let mut yeni_tur = None;
+    let (alis_gorur, silebilir) = (app.alis_gorur(), app.yapabilir(Yetki::Sil));
     baslik(ui, "Faturalar", |ui| {
         ui.menu_button("İade faturası", |ui| {
             if ui.button("Satış iadesi (müşteriden)").clicked() {
                 yeni_tur = Some(Tur::SatisIade);
             }
-            if ui.button("Alış iadesi (tedarikçiye)").clicked() {
+            if alis_gorur && ui.button("Alış iadesi (tedarikçiye)").clicked() {
                 yeni_tur = Some(Tur::AlisIade);
             }
         });
-        if ui.button("Yeni alış (F3)").clicked() {
+        if alis_gorur && ui.button("Yeni alış (F3)").clicked() {
             yeni_tur = Some(Tur::Alis);
         }
         if ui.add(birincil("Yeni satış (F2)")).clicked() {
@@ -152,7 +162,10 @@ fn liste(app: &mut App, ui: &mut Ui) {
             .selected_text(d.tur.map(|t| t.kisa()).unwrap_or("Tüm türler"))
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut d.tur, None, "Tüm türler");
-                for t in Tur::HEPSI {
+                for t in Tur::HEPSI
+                    .into_iter()
+                    .filter(|t| alis_gorur || t.satis_mi())
+                {
                     ui.selectable_value(&mut d.tur, Some(t), t.kisa());
                 }
             });
@@ -177,7 +190,8 @@ fn liste(app: &mut App, ui: &mut Ui) {
         .iter()
         .rev()
         .filter(|f| {
-            d.tur.is_none_or(|t| t == f.tur)
+            (alis_gorur || f.tur.satis_mi())
+                && d.tur.is_none_or(|t| t == f.tur)
                 && aralikta(&f.tarih, &bas, &bit)
                 && (ara.is_empty()
                     || kucuk(&f.no).contains(&ara)
@@ -265,24 +279,28 @@ fn liste(app: &mut App, ui: &mut Ui) {
         .cloned();
     let mut islem = if sc.ac {
         1
-    } else if sc.sil {
+    } else if sc.sil && silebilir {
         3
     } else {
         0
     };
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new(format!(
-                "{} fatura   Satış: {} TL   Alış: {} TL",
-                fl.len(),
-                para(satis),
-                para(alis)
-            ))
+            RichText::new(if alis_gorur {
+                format!(
+                    "{} fatura   Satış: {} TL   Alış: {} TL",
+                    fl.len(),
+                    para(satis),
+                    para(alis)
+                )
+            } else {
+                format!("{} fatura   Satış: {} TL", fl.len(), para(satis))
+            })
             .color(palet().soluk),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(f) = &sec {
-                if ui.button("Sil").clicked() {
+                if silebilir && ui.button("Sil").clicked() {
                     islem = 3;
                 }
                 if ui.button("PDF").clicked() {
@@ -446,7 +464,7 @@ fn editor(app: &mut App, ui: &mut Ui) {
                 ui.label(RichText::new("Açıklama").color(palet().soluk).size(13.0));
                 metin(ui, &mut e.aciklama, 380.0, "İsteğe bağlı, faturada görünür");
                 if let Some(c) = e.cari.and_then(|c| v.cari(c)) {
-                    let b = oz.bakiye(c.id);
+                    let b = app.gorunen_bakiye(c.id);
                     ui.add_space(12.0);
                     ui.label(bakiye_etiketi(b));
                     if c.vade_gun > 0 && v.ayar.vade_takibi {

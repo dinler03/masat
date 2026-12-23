@@ -3,6 +3,7 @@
 use super::*;
 use crate::db::Firma;
 use crate::kasa_dosya::{self, YedekTuru};
+use crate::yetki::Yetki;
 use crate::{App, Onay};
 use std::path::{Path, PathBuf};
 
@@ -158,6 +159,9 @@ pub fn hakkinda(app: &mut App, ctx: &egui::Context) {
 }
 
 pub fn goster(app: &mut App, ui: &mut Ui) {
+    if kullanicilar::goster(app, ui) {
+        return;
+    }
     baslik(ui, "Ayarlar", |_| {});
     let mut islem = 0;
     let mut vade_takibi = app.v.ayar.vade_takibi;
@@ -165,7 +169,13 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
     let mut geri: Option<PathBuf> = None;
     let mut sifre_formu = None;
     let sifreli = app.sifre.is_some();
-    let duz = if sifreli {
+    let coklu = app.db.oturum.is_some();
+    let (sifre_yonetir, geri_yukler) = (
+        app.yapabilir(Yetki::SifreYonet),
+        app.yapabilir(Yetki::GeriYukle),
+    );
+    let mut kilit_dk = app.v.ayar.kilit_dk;
+    let duz = if sifreli && sifre_yonetir {
         app.ayar
             .duz
             .get_or_insert_with(|| duz_yedekler(&app.yol))
@@ -231,6 +241,36 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 .small()
                 .color(palet().soluk),
             );
+            if coklu {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label("Boşta kalınca ekranı kilitle");
+                    for (ad, dk) in [("5 dk", 5), ("10 dk", 10), ("30 dk", 30), ("Kapalı", 0)] {
+                        if ui.radio_value(&mut kilit_dk, dk, ad).changed() {
+                            islem = 10;
+                        }
+                    }
+                });
+            }
+            ui.add_space(14.0);
+            alt_baslik(ui, "Kullanıcılar");
+            if coklu && sifre_yonetir {
+                ui.label(RichText::new("Herkes kendi adı ve parolasıyla girer; yaptığı işlemler kayda geçer.").color(palet().soluk));
+                ui.horizontal(|ui| {
+                    if ui.button("Kullanıcılar").clicked() { islem = 11; }
+                    if ui.button("İşlem kaydı").clicked() { islem = 12; }
+                });
+            } else if coklu {
+                ui.label(RichText::new("Kullanıcıları ve işlem kaydını yönetici görür.").color(palet().soluk));
+            } else {
+                ui.label(RichText::new("Bu bilgisayarı birkaç kişi kullanıyorsa her birine ayrı parola ve rol (yönetici, muhasebe, satış) verebilirsiniz.").color(palet().soluk));
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(sifreli && !app.db.gecici, egui::Button::new("Kullanıcıları aç")).clicked() { islem = 13; }
+                    if !sifreli {
+                        ui.label(RichText::new("Önce şifrelemeyi açın.").small().color(palet().soluk));
+                    }
+                });
+            }
             ui.add_space(14.0);
             alt_baslik(ui, "Şifreleme");
             if sifreli {
@@ -241,7 +281,8 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                         ("Yeni kurtarma kodu", sifre::Tur::YeniKod),
                         ("Şifrelemeyi kaldır", sifre::Tur::Kaldir),
                     ] {
-                        if ui.button(ad).clicked() {
+                        let acik = sifre_yonetir || t == sifre::Tur::ParolaDegistir;
+                        if acik && ui.button(ad).clicked() {
                             sifre_formu = Some(t);
                         }
                     }
@@ -281,7 +322,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                     let ad = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                     let kb = std::fs::metadata(p).map(|m| m.len() / 1024).unwrap_or(0);
                     ui.label(format!("{ad}  ({kb} KB)"));
-                    if ui.small_button("Geri yükle").clicked() { geri = Some(p.clone()); }
+                    if geri_yukler && ui.small_button("Geri yükle").clicked() { geri = Some(p.clone()); }
                 });
             }
             ui.add_space(14.0);
@@ -307,6 +348,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                 kasa_dosya::yedek_yaz(&app.db, app.sifre.as_ref().map(|s| &s.0), &p).map(|_| p)
             });
             if let Some(p) = app.sonuc(r, "") {
+                let _ = app.db.olay("Yedek alındı", &dosya_adi_metni(&p));
                 app.bilgi(&format!("Yedek alındı: {}", p.display()));
             }
         }
@@ -326,6 +368,16 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             );
         }
         5 => app.tema_sec(koyu_tema),
+        10 => {
+            let r = app.db.ayar(&crate::db::Ayar {
+                kilit_dk,
+                ..app.v.ayar.clone()
+            });
+            app.sonuc(r, "Kilit süresi kaydedildi.");
+        }
+        11 => app.kul.gorunum = kullanicilar::Gorunum::Kullanicilar,
+        12 => app.kul.kayit_ac(),
+        13 => app.kul.form = Some(kullanicilar::Form::baslat()),
         9 => app.onayla(
             format!("Yedekler klasöründeki {} şifresiz yedek kalıcı olarak silinecek ve geri getirilemez. Önce \"Şimdi yedek al\" ile şifreli bir yedek almanız önerilir. USB bellekteki veya başka yerdeki kopyalar silinmez.", duz.len()),
             Onay::DuzYedekSil(duz),

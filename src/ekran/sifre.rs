@@ -2,12 +2,13 @@
 // Copyright (C) 2026 dinler03
 //! Ayarlar'daki şifreleme pencereleri: açma, parola değiştirme, yeni kurtarma kodu, kaldırma ve
 //! yedeğin parolasını sorarak geri yükleme.
-use super::kilit::{Is, YONETICI, yedek_anahtari, yeni_parola_denetle};
+use super::kilit::{Is, yedek_anahtari, yeni_parola_denetle};
 use super::*;
-use crate::App;
 use crate::anahtar::{AnahtarDosyasi, Kdf, VeriAnahtari, kod_duzelt};
 use crate::db::{Db, Sonuc};
 use crate::kasa_dosya::{self, Donusum, Sifre, YedekTuru};
+use crate::yetki::Yetki;
+use crate::{App, Cikis};
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
@@ -87,6 +88,9 @@ pub const KAYIP_UYARISI: &str =
 
 /// Yedeği geri yükler. Şifreli yedekte önce geçerli anahtar denenir; uymazsa parolası sorulur.
 pub fn yedek_yukle(app: &mut App, ctx: &egui::Context, p: &Path) {
+    if let Err(e) = app.db.izin(Yetki::GeriYukle) {
+        return app.hata(&e);
+    }
     let mut f = Form::yeni(Tur::Yedek(p.into()));
     match kasa_dosya::yedek_oku(p) {
         Err(e) => return app.hata(&format!("Geri yükleme yapılmadı: {e}")),
@@ -188,6 +192,16 @@ fn uygula(app: &mut App, ctx: &egui::Context, f: &mut Form) {
     let eski = f.eski.clone();
     let yeni = f.yeni.clone();
     let sifre = app.sifre.clone();
+    let (kimlik, kisi) = app.kimlik();
+    let gereken = match f.tur {
+        Tur::ParolaDegistir => None, // herkes kendi parolasını değiştirir
+        Tur::Yedek(_) => Some(Yetki::GeriYukle),
+        Tur::Ac | Tur::YeniKod | Tur::Kaldir => Some(Yetki::SifreYonet),
+    };
+    if let Some(Err(e)) = gereken.map(|y| app.db.izin(y)) {
+        f.hata = e;
+        return;
+    }
     if matches!(f.tur, Tur::Ac | Tur::ParolaDegistir)
         && f.adim == Adim::Parola
         && let Err(e) = yeni_parola_denetle(&f.yeni, &f.tekrar)
@@ -202,7 +216,7 @@ fn uygula(app: &mut App, ctx: &egui::Context, f: &mut Form) {
                 Cevap::Kod((|| {
                     let k = VeriAnahtari::yeni()?;
                     let mut a = AnahtarDosyasi::default();
-                    a.parola_yaz(YONETICI.0, YONETICI.1, &yeni, &k, Kdf::GUCLU)?;
+                    a.parola_yaz(kimlik, &kisi, &yeni, &k, Kdf::GUCLU)?;
                     let kod = a.kurtarma_yaz(&k, Kdf::GUCLU)?;
                     Ok(Box::new((a, k, kod)))
                 })())
@@ -212,7 +226,7 @@ fn uygula(app: &mut App, ctx: &egui::Context, f: &mut Form) {
             let Some((mut a, _)) = sifre else { return };
             f.is = Some(Is::baslat(ctx, move || {
                 Cevap::Kod((|| {
-                    let k = a.parola_ac(YONETICI.0, &eski).ok_or(YANLIS)?;
+                    let k = a.parola_ac(kimlik, &eski).ok_or(YANLIS)?;
                     let kod = a.kurtarma_yaz(&k, Kdf::GUCLU)?;
                     Ok(Box::new((a, k, kod)))
                 })())
@@ -223,8 +237,8 @@ fn uygula(app: &mut App, ctx: &egui::Context, f: &mut Form) {
             let yol = app.yol.clone();
             f.is = Some(Is::baslat(ctx, move || {
                 Cevap::Anahtar((|| {
-                    let k = a.parola_ac(YONETICI.0, &eski).ok_or(YANLIS)?;
-                    a.parola_yaz(YONETICI.0, YONETICI.1, &yeni, &k, Kdf::GUCLU)?;
+                    let k = a.parola_ac(kimlik, &eski).ok_or(YANLIS)?;
+                    a.parola_yaz(kimlik, &kisi, &yeni, &k, Kdf::GUCLU)?;
                     a.kaydet(&kasa_dosya::anahtar_yolu(&yol))?;
                     Ok(a)
                 })())
@@ -234,7 +248,7 @@ fn uygula(app: &mut App, ctx: &egui::Context, f: &mut Form) {
             let Some((a, k)) = sifre else { return };
             let yol = app.yol.clone();
             dosya_isi(app, ctx, f, move |db| {
-                if a.parola_ac(YONETICI.0, &eski).is_none() {
+                if a.parola_ac(kimlik, &eski).is_none() {
                     return (Some(db), Err(YANLIS.into()));
                 }
                 let g = ayarlar::yedek_yolu(&yol, "_sifre_kaldirma_oncesi", true)
@@ -265,6 +279,7 @@ fn uygula(app: &mut App, ctx: &egui::Context, f: &mut Form) {
                 match a.kaydet(&kasa_dosya::anahtar_yolu(&yol)) {
                     Ok(_) => {
                         app.sifre = Some((a, k));
+                        let _ = app.db.olay("Yeni kurtarma kodu alındı", "");
                         app.bilgi("Yeni kurtarma kodu geçerli. Eski kodu yırtıp atın.");
                         f.adim = Adim::Parola;
                         f.hazir = None; // pencere kapanır
@@ -302,6 +317,7 @@ fn cevapla(app: &mut App, f: &mut Form, c: Cevap) -> bool {
             if let Some(s) = &mut app.sifre {
                 s.0 = a;
             }
+            let _ = app.db.olay("Parola değişti", &app.kimlik().1);
             app.bilgi("Parolanız değişti. Eski yedekler, alındıkları günkü parolayla açılır.");
             return true;
         }
@@ -316,6 +332,11 @@ fn cevapla(app: &mut App, f: &mut Form, c: Cevap) -> bool {
                     app.yenile();
                     let firma = app.v.firma.clone();
                     app.ayar.firma_yukle(&firma);
+                    // Geri yükleme oturumu kapatır; kullanıcı tanımlıysa giriş ekranına dönülür.
+                    if app.db.kullanici_var().unwrap_or(true) {
+                        app.cikis = Some(Cikis::Giris(m));
+                        return true;
+                    }
                     if crate::anahtar::ekli(&app.yol, ".eski").exists() {
                         app.hata(&format!("{m} Eski kopya (masat.db.eski) silinemedi; programı kapatıp açınca yeniden denenir."));
                     } else {
@@ -375,7 +396,11 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
         Tur::Kaldir => "Şifrelemeyi kaldır",
         Tur::Yedek(_) => "Yedeği geri yükle",
     };
+    let coklu = app.db.oturum.is_some();
     let kapat = pencere(ctx, "sifre", ad, 460.0, |ui| {
+        if coklu && f.tur == Tur::Kaldir {
+            ui.label(RichText::new("Kullanıcılar ve parolaları da kaldırılır; program tek kişilik kullanıma döner. İşlem kaydı silinmez.").color(palet().kirmizi));
+        }
         ui.add_enabled_ui(!mesgul, |ui| icerik(&mut f, ui, &mut onay, &mut vazgec));
         if mesgul {
             ui.add_space(6.0);

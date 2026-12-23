@@ -425,7 +425,7 @@ pub struct Cekim {
     pub kilit: Option<crate::ekran::kilit::Durum>,
     bitti: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
-const SIRA: [(Ekran, &str); 25] = [
+const SIRA: [(Ekran, &str); 34] = [
     (Ekran::Panel, "1_panel"),
     (Ekran::Fatura, "2_fatura"),
     (Ekran::Fatura, "3_fatura_giris"),
@@ -451,6 +451,15 @@ const SIRA: [(Ekran, &str); 25] = [
     (Ekran::Ayar, "20_kilit"),
     (Ekran::Ayar, "21_acilamadi"),
     (Ekran::Ayar, "22_zaten_acik"),
+    (Ekran::Ayar, "23_giris"),
+    (Ekran::Ayar, "24_kullanicilar"),
+    (Ekran::Ayar, "25_islem_kaydi"),
+    (Ekran::Ayar, "26_ayar_yonetici"),
+    (Ekran::Ayar, "27_kullanici_formu"),
+    (Ekran::Panel, "28_satis_panel"),
+    (Ekran::Stok, "29_satis_stok"),
+    (Ekran::Cari, "30_satis_cari"),
+    (Ekran::Fatura, "31_satis_fatura"),
 ];
 /// Titreme testi (MASAT_TITREME): aynı ekranın art arda karelerdeki görüntüsü. Ad sonundaki sayı, çekilecek karedir.
 const TITREME: [(Ekran, &str); 11] = [
@@ -653,11 +662,15 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
             app.personel = Default::default();
             crate::ekran::sifre::cekim_formu(app, ad == "19_kurtarma_kodu");
         }
-        if matches!(ad, "20_kilit" | "21_acilamadi" | "22_zaten_acik")
-            && let Some(c) = &mut app.cekim
-        {
-            c.kilit = crate::ekran::kilit::cekim(ad);
+        if let Some(c) = &mut app.cekim {
+            c.kilit = matches!(
+                ad,
+                "20_kilit" | "21_acilamadi" | "22_zaten_acik" | "23_giris"
+            )
+            .then(|| crate::ekran::kilit::cekim(ad))
+            .flatten();
         }
+        kullanici_cekimi(app, ad);
         if ad == "14_personel_raporu" {
             app.rap.personel_sec();
         }
@@ -778,4 +791,62 @@ fn png_yaz(p: &std::path::Path, w: usize, h: usize, px: &[egui::Color32]) -> std
     parca(&mut o, b"IDAT", &z);
     parca(&mut o, b"IEND", &[]);
     std::fs::write(p, o)
+}
+
+/// Kullanıcı ekranları: örnek kişiler ve işlem kaydı, sonra satış rolüyle ekranlar.
+fn kullanici_cekimi(app: &mut App, ad: &str) {
+    use crate::ekran::kullanicilar::Gorunum;
+    use crate::yetki::{Kullanici, Rol};
+    let olustur = |app: &mut App| -> Sonuc<()> {
+        let kisi = |ad: &str, rol, aktif, parola_degismeli| Kullanici {
+            id: 0,
+            ad: ad.into(),
+            rol,
+            aktif,
+            parola_degismeli,
+        };
+        app.db
+            .kullanici(&kisi("Ahmet", Rol::Yonetici, true, false))?;
+        app.db.giris(1)?;
+        app.db
+            .kullanici(&kisi("Zeynep", Rol::Muhasebe, true, false))?;
+        app.db.kullanici(&kisi("Tezgâh", Rol::Satis, true, true))?;
+        app.db.kullanici(&kisi("Hasan", Rol::Satis, false, false))?;
+        app.db.giris(2)?;
+        let mut f = app.v.faturalar.last().cloned().unwrap_or_default();
+        f.satirlar[0].miktar += 1.0;
+        app.db.fatura(&f)?;
+        let g = app.v.giderler.last().cloned().unwrap_or_default();
+        app.db.gider(&Gider { id: 0, ..g })?;
+        app.db.giris(1)?;
+        app.db
+            .olay("Yedek alındı", "masat_2026-12-23_181500.masat")?;
+        let c = app.db.cari(&Cari {
+            unvan: "Deneme".into(),
+            ..Default::default()
+        })?;
+        app.db.sil("cari", c)
+    };
+    match ad {
+        "24_kullanicilar" => {
+            app.ayar.sifre = None;
+            if let Err(e) = olustur(app) {
+                eprintln!("demo kullanıcılar: {e}");
+            }
+            app.yenile();
+            app.kul.gorunum = Gorunum::Kullanicilar;
+            app.kul.secili = Some(3);
+        }
+        "25_islem_kaydi" => app.kul.kayit_ac(),
+        "26_ayar_yonetici" => app.kul = Default::default(),
+        "27_kullanici_formu" => {
+            app.kul.gorunum = Gorunum::Kullanicilar;
+            crate::ekran::kullanicilar::cekim_formu(app);
+        }
+        "28_satis_panel" => {
+            app.kul = Default::default();
+            let _ = app.db.giris(3);
+        }
+        _ => {}
+    }
 }

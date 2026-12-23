@@ -8,6 +8,7 @@ pub mod evrak;
 pub mod fatura;
 pub mod finans;
 pub mod kilit;
+pub mod kullanicilar;
 pub mod panel;
 pub mod personel;
 pub mod raporlar;
