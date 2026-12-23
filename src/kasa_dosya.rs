@@ -6,7 +6,8 @@
 //! aynıdır: `.yeni` hazırlanır → asıl dosya `.eski` olur → `.yeni` yerine geçer → açılıp okunur →
 //! artıklar silinir. Nerede kesilirse kesilsin `baslangic` sağlam dosyayı bulur.
 use crate::anahtar::{AnahtarDosyasi, EN_BUYUK, VeriAnahtari, ekli};
-use crate::db::{Db, Sonuc, h};
+use crate::db::{Db, SEMA, SEMA_SURUM, Sonuc, h};
+use crate::yetki::Yetki;
 use rusqlite::Connection;
 use std::fs::File;
 use std::io::{Read, Write};
@@ -311,8 +312,15 @@ fn degistir(
         if db.gecici {
             return Err("Veritabanı açık değil.".into());
         }
+        db.izin(Yetki::SifreYonet)?;
         tek_basina(&db)?;
         kopyala(yol, simdiki, &ekli(yol, ".yeni"), yeni_k)?;
+        // Kullanıcılar parolalarıyla vardır: şifre kalkınca onlar da kalkar, işlem kaydı kalır.
+        yeniyi_duzenle(yol, yeni_k, |c| {
+            c.execute("DELETE FROM kullanici", [])
+                .map(|_| ())
+                .map_err(h)
+        })?;
         match yeni {
             Some((a, _)) => a.kaydet(&anahtar_yolu(yol)),
             None => Ok(()),
@@ -329,6 +337,7 @@ fn degistir(
         gunlugu_ac(&db);
         return Err(Box::new((Some(db), e)));
     }
+    let oturum = db.oturum.clone();
     drop(db);
     match koy_ve_ac(yol, yeni_k) {
         Ok(d) => {
@@ -336,13 +345,84 @@ fn degistir(
             Ok(d)
         }
         Err(e) => {
-            let d = Db::ac(yol, simdiki).ok();
+            let d = Db::ac(yol, simdiki).ok().map(|d| Db { oturum, ..d });
             if d.is_some() {
                 vazgec();
             }
             Err(Box::new((d, e)))
         }
     }
+}
+/// Yerine konacak `.yeni` dosyasında son düzenlemeyi tek transaction'da yapar ve diske indirir.
+fn yeniyi_duzenle(
+    yol: &Path,
+    k: Option<&VeriAnahtari>,
+    f: impl FnOnce(&Connection) -> Sonuc<()>,
+) -> Sonuc<()> {
+    let yeni = ekli(yol, ".yeni");
+    let c = crate::db::baglan(&yeni, k, false)?;
+    let tx = c.unchecked_transaction().map_err(h)?;
+    // Eski sürümün yedeğinde kullanıcı ve işlem kaydı tabloları yoktur.
+    c.execute_batch(SEMA).map_err(h)?;
+    c.pragma_update(None, "user_version", SEMA_SURUM)
+        .map_err(h)?;
+    f(&c)?;
+    tx.commit().map_err(h)?;
+    c.close().map_err(|e| h(e.1))?;
+    diske_indir(&yeni).map_err(|e| e.to_string())
+}
+/// Tablonun bütün satırlarını hedefteki satırların yerine yazar.
+fn tablo_tasi(kaynak: &Connection, hedef: &Connection, tablo: &str, sutun: &str) -> Sonuc<()> {
+    hedef
+        .execute(&format!("DELETE FROM {tablo}"), [])
+        .map_err(h)?;
+    let n = sutun.split(',').count();
+    let mut al = kaynak
+        .prepare(&format!("SELECT {sutun} FROM {tablo} ORDER BY id"))
+        .map_err(h)?;
+    let mut koy = hedef
+        .prepare(&format!(
+            "INSERT INTO {tablo}({sutun}) VALUES({})",
+            vec!["?"; n].join(",")
+        ))
+        .map_err(h)?;
+    let mut satirlar = al.query([]).map_err(h)?;
+    while let Some(r) = satirlar.next().map_err(h)? {
+        let d = (0..n)
+            .map(|i| r.get::<_, rusqlite::types::Value>(i))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(h)?;
+        koy.execute(rusqlite::params_from_iter(d)).map_err(h)?;
+    }
+    Ok(())
+}
+/// Geri yükleme kullanıcıları ve işlem kaydını geriye almaz. `kullanicilar` false ise (yedeğin
+/// anahtar dosyası benimsendi) yedekteki kullanıcılar kalır. Geri yükleme de kayda geçer.
+fn kisileri_koru(db: &Db, hedef: &Connection, kullanicilar: bool, yedek: &str) -> Sonuc<()> {
+    if kullanicilar {
+        let sutun = "id,ad,rol,aktif,parola_degismeli";
+        tablo_tasi(&db.c, hedef, "kullanici", sutun)?;
+    }
+    let var = |c: &Connection, t: &str| -> Sonuc<bool> {
+        c.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {t})"), [], |r| {
+            r.get(0)
+        })
+        .map_err(h)
+    };
+    if var(&db.c, "islem_kaydi")? {
+        let sutun = "id,zaman,kullanici,islem,tablo,kayit_id,ozet";
+        tablo_tasi(&db.c, hedef, "islem_kaydi", sutun)?;
+    }
+    if var(hedef, "kullanici")? {
+        let kim = db.oturum.as_ref().map_or("Açılış ekranı", |o| &o.ad);
+        hedef
+            .execute(
+                "INSERT INTO islem_kaydi(zaman, kullanici, islem, tablo, kayit_id, ozet) VALUES(?, ?, 'Yedek geri yüklendi', '', 0, ?)",
+                [&crate::util::zaman(), kim, yedek],
+            )
+            .map_err(h)?;
+    }
+    Ok(())
 }
 /// Düz veritabanını şifreler.
 pub fn sifrele(db: Db, yol: &Path, a: &AnahtarDosyasi, k: &VeriAnahtari) -> Donusum {
@@ -473,7 +553,8 @@ fn kalinti_sakla(kaynak: &Path, anahtar: &Path, guvenlik: &Path, ad: &str) -> So
 /// açıksa yedeğini alır, hiç açılamadıysa dosyaları olduğu gibi kopyalar.
 ///
 /// Program şifreliyse gelen veri geçerli anahtarla yazılır. Program şifresizken şifreli yedek
-/// gelirse yedeğin parolası benimsenir. Yeni şifre durumunu döndürür.
+/// gelirse yedeğin parolası benimsenir. Yeni şifre durumunu döndürür; dönen veritabanında oturum
+/// kapalıdır, kullanıcı tanımlıysa yeniden giriş gerekir.
 pub fn geri_yukle(
     db: &mut Db,
     yol: &Path,
@@ -482,6 +563,14 @@ pub fn geri_yukle(
     acan: Option<&VeriAnahtari>,
     sifre: &Sifre,
 ) -> Sonuc<Sifre> {
+    if !db.gecici {
+        db.izin(Yetki::GeriYukle)?;
+    } else if sifre.as_ref().is_some_and(|s| s.0.kullanicilar().len() > 1) {
+        // Kimlerin kullanıcı olduğu okunamıyor; açılış ekranı bu durumu yedekle birlikte çözer.
+        return Err(
+            "Programı kapatıp yeniden açın; yedeğe açılış ekranından dönebilirsiniz.".into(),
+        );
+    }
     let yeni_sifre: Sifre = match (sifre, yedek_oku(p)?, acan) {
         (Some(s), _, _) => Some(s.clone()),
         (None, YedekTuru::Sifreli(a), Some(k)) => Some((a, k.clone())),
@@ -496,8 +585,18 @@ pub fn geri_yukle(
                 .map_err(|e| format!("Güvenlik yedeği alınamadı, geri yükleme yapılmadı: {e}"))?;
         }
     }
-    yedek_hazirla(p, acan, yol, yeni_k).map_err(|e| format!("Geri yükleme yapılmadı: {e}"))?;
     let benimsenen = yeni_sifre.as_ref().filter(|_| sifre.is_none());
+    let ad = p.file_name().unwrap_or_default().to_string_lossy();
+    yedek_hazirla(p, acan, yol, yeni_k)
+        .and_then(|_| {
+            yeniyi_duzenle(yol, yeni_k, |c| {
+                kisileri_koru(db, c, benimsenen.is_none(), &ad)
+            })
+        })
+        .map_err(|e| {
+            let _ = varsa_sil(&ekli(yol, ".yeni"));
+            format!("Geri yükleme yapılmadı: {e}")
+        })?;
     let a = anahtar_yolu(yol);
     let eski_anahtar = [a.clone(), ekli(&a, ".yedek")].map(|p| (std::fs::read(&p).ok(), p));
     let sakla = || -> Sonuc<()> {
@@ -548,6 +647,7 @@ pub fn geri_yukle(
         ));
     }
     let gecici = db.gecici;
+    let oturum = db.oturum.clone();
     // Dosyayı değiştirmeden önce bağlantıyı kapat (Windows açık dosyanın üzerine yazdırmaz).
     drop(std::mem::replace(db, Db::gecici()?));
     match koy_ve_ac(yol, yeni_k) {
@@ -562,7 +662,7 @@ pub fn geri_yukle(
                 let _ = varsa_sil(&ekli(yol, ".yeni"));
                 anahtari_geri_koy();
             } else if let Ok(d) = Db::ac(yol, sifre.as_ref().map(|s| &s.1)) {
-                *db = d;
+                *db = Db { oturum, ..d };
                 temizle(yol, sifre.is_some());
             }
             let devam = if db.gecici && !gecici {

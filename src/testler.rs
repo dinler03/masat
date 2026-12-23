@@ -3045,3 +3045,143 @@ fn kayit_yazilamazsa_islem_de_olmaz() {
     assert!(d.sil("fatura", id).is_err());
     assert_eq!(tablolar(&d), once);
 }
+
+#[test]
+fn geri_yukleme_kullanicilari_korur() {
+    let (yol, mut db, mut a, k) = coklu("geri_kul");
+    let yedek = yol.with_file_name("y.masat");
+    kasa_dosya::yedek_yaz(&db, Some(&a), &yedek).unwrap();
+    let once = tablolar(&db);
+    // Yedekten sonra: yeni kullanıcı, parola değişikliği ve kayıt.
+    let ayse = kisi("Ayşe", Rol::Satis);
+    let id = yetki::kullanici_yaz(&db, &mut a, &yol, &ayse, Some("ayşe parola"), &k, HIZLI);
+    let id = id.unwrap();
+    db.cari(&Cari {
+        unvan: "Sonradan".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    let kayit = db.islem_kayitlari("", "").unwrap().len();
+    let guv = yol.with_file_name("g.masat");
+    let sifre = Some((a.clone(), k.clone()));
+    // Yönetici olmayan geri yükleyemez, dosyaya dokunulmaz.
+    let patron = db.oturum.clone();
+    oturumlu(&mut db, Rol::Muhasebe);
+    assert!(kasa_dosya::geri_yukle(&mut db, &yol, &yedek, &guv, Some(&k), &sifre).is_err());
+    assert!(!guv.exists());
+    db.oturum = patron;
+    kasa_dosya::geri_yukle(&mut db, &yol, &yedek, &guv, Some(&k), &sifre).unwrap();
+    assert_eq!(tablolar(&db), once);
+    assert!(db.oturum.is_none(), "yeniden giriş gerekir");
+    assert!(db.izin(Yetki::SatisYaz).is_err());
+    let b = AnahtarDosyasi::oku(&kasa_dosya::anahtar_yolu(&yol)).unwrap();
+    assert!(b.parola_ac(id, "ayşe parola").is_some());
+    db.giris(id).unwrap();
+    db.giris(1).unwrap();
+    let l = db.islem_kayitlari("", "").unwrap();
+    assert_eq!(l.len(), kayit + 1);
+    assert_eq!(l[0].islem, "Yedek geri yüklendi");
+    assert_eq!(
+        (l[0].kullanici.as_str(), l[0].ozet.as_str()),
+        ("Patron", "y.masat")
+    );
+    // Kullanıcı ve kayıt tabloları olmayan eski sürüm yedeği de bugünkü kullanıcıları korur.
+    let eski = yol.with_file_name("eski.db");
+    let e = dosyada(&eski);
+    e.c.execute_batch("DROP TABLE kullanici; DROP TABLE islem_kaydi; PRAGMA user_version=1;")
+        .unwrap();
+    drop(e);
+    kasa_dosya::geri_yukle(&mut db, &yol, &eski, &guv, None, &sifre).unwrap();
+    assert_eq!(db.kullanicilar().unwrap().len(), 2);
+    db.giris(1).unwrap();
+    assert_eq!(db.islem_kayitlari("", "").unwrap().len(), kayit + 2);
+    sil_dizin(&yol);
+}
+/// Geri yükleme başarısız olursa kişi oturumunda kalır; yetkisiz kalıp açıkta da kalmaz.
+#[test]
+fn basarisiz_geri_yukleme_oturumu_korur() {
+    let (yol, mut db, a, k) = coklu("geri_hata");
+    let sifre = Some((a.clone(), k.clone()));
+    let kotu = yol.with_file_name("kotu.db");
+    let t = dosyada(&kotu);
+    t.c.execute_batch("DROP TABLE kullanici; CREATE TABLE kullanici(x TEXT);")
+        .unwrap();
+    drop(t);
+    let once = tablolar(&db);
+    let guv = yol.with_file_name("g.masat");
+    assert!(kasa_dosya::geri_yukle(&mut db, &yol, &kotu, &guv, None, &sifre).is_err());
+    assert_eq!(db.oturum.as_ref().unwrap().ad, "Patron");
+    assert_eq!(tablolar(&db), once);
+    assert!(!crate::anahtar::ekli(&yol, ".yeni").exists());
+    sil_dizin(&yol);
+}
+#[test]
+fn yeni_bilgisayarda_yedekteki_kullanicilar() {
+    let (yol, db, mut a, k) = coklu("yeni_pc");
+    let ayse = kisi("Ayşe", Rol::Satis);
+    let id = yetki::kullanici_yaz(&db, &mut a, &yol, &ayse, Some("ayşe parola"), &k, HIZLI);
+    let id = id.unwrap();
+    let yedek = yol.with_file_name("y.masat");
+    kasa_dosya::yedek_yaz(&db, Some(&a), &yedek).unwrap();
+    let yeni = gecici_dizin("yeni_pc2").join("masat.db");
+    let mut d = Db::ac(&yeni, None).unwrap();
+    let guv = yeni.with_file_name("g.db");
+    let s = kasa_dosya::geri_yukle(&mut d, &yeni, &yedek, &guv, Some(&k), &None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(s.0.kullanicilar().len(), 2);
+    assert!(d.oturum.is_none());
+    d.giris(id).unwrap();
+    assert_eq!(d.oturum.as_ref().unwrap().rol, Rol::Satis);
+    d.giris(1).unwrap();
+    let l = d.islem_kayitlari("", "").unwrap();
+    assert_eq!(l[0].islem, "Yedek geri yüklendi");
+    assert!(l.len() > 1, "yedekteki işlem kaydı gelir");
+    // Şifre kalkınca kullanıcılar da kalkar, kayıt kalır; yeniden şifrelenince tek kişiliktir.
+    let mut d = Some(d);
+    oturumlu(d.as_mut().unwrap(), Rol::Muhasebe);
+    let e = kasa_dosya::sifreyi_kaldir(d.take().unwrap(), &yeni, &k)
+        .err()
+        .unwrap();
+    assert!(e.1.contains("yetkiniz yok"));
+    let mut d = e.0.unwrap();
+    assert_eq!(d.oturum.as_ref().unwrap().rol, Rol::Muhasebe);
+    d.giris(1).unwrap();
+    let d = kasa_dosya::sifreyi_kaldir(d, &yeni, &k)
+        .map_err(|e| e.1)
+        .unwrap();
+    assert!(!d.kullanici_var().unwrap() && d.oturum.is_none());
+    assert_eq!(d.islem_kayitlari("", "").unwrap().len(), l.len());
+    d.cari(&Cari::default()).unwrap();
+    sil_dizin(&yol);
+    sil_dizin(&yeni);
+}
+#[test]
+fn kurtarma_koduyla_yonetici() {
+    let (yol, mut db, mut a, k) = coklu("kurtar");
+    let id = yetki::kullanici_yaz(
+        &db,
+        &mut a,
+        &yol,
+        &kisi("Ayşe", Rol::Satis),
+        Some("ayşe parola"),
+        &k,
+        HIZLI,
+    )
+    .unwrap();
+    db.oturum = None;
+    assert_eq!(
+        yetki::kurtarilabilir(&db).unwrap(),
+        [(1, "Patron".to_string())]
+    );
+    assert!(yetki::kurtar(&mut db, &mut a, &yol, id, "başka parola", &k, HIZLI).is_err());
+    assert!(db.oturum.is_none());
+    yetki::kurtar(&mut db, &mut a, &yol, 1, "yeni patron", &k, HIZLI).unwrap();
+    assert_eq!(db.oturum.as_ref().unwrap().rol, Rol::Yonetici);
+    assert!(a.parola_ac(1, "parola 123").is_none());
+    assert!(a.parola_ac(1, "yeni patron").is_some());
+    assert!(a.parola_ac(id, "ayşe parola").is_some());
+    let l = db.islem_kayitlari("", "").unwrap();
+    assert_eq!(l[0].islem, "Kurtarma koduyla giriş");
+    sil_dizin(&yol);
+}
