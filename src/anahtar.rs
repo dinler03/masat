@@ -380,7 +380,7 @@ pub fn ekli(yol: &Path, ek: &str) -> PathBuf {
 /// Yarım dosya bırakmadan yazar: önce `.tmp`, diske indirme, sonra ad değiştirme.
 fn guvenli_yaz(hedef: &Path, b: &[u8]) -> std::io::Result<()> {
     let tmp = ekli(hedef, ".tmp");
-    let _ = std::fs::remove_file(&tmp);
+    crate::kasa_dosya::varsa_sil(&tmp)?;
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(unix)]
@@ -393,10 +393,10 @@ fn guvenli_yaz(hedef: &Path, b: &[u8]) -> std::io::Result<()> {
         f.write_all(b)?;
         f.sync_all()?;
         drop(f);
-        std::fs::rename(&tmp, hedef)
+        crate::kasa_dosya::adini_degistir(&tmp, hedef)
     };
     yaz().inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
+        let _ = crate::kasa_dosya::varsa_sil(&tmp);
     })
 }
 

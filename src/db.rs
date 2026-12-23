@@ -1389,7 +1389,8 @@ impl Db {
         if self.gecici {
             return Err("Veritabanı açılamadığı için yedek alınamaz.".into());
         }
-        let _ = std::fs::remove_file(hedef);
+        crate::kasa_dosya::varsa_sil(hedef)
+            .map_err(|e| format!("Eski yedek dosyası silinemedi: {e}"))?;
         self.c
             .execute("VACUUM INTO ?", [hedef.to_string_lossy()])
             .map(|_| ())

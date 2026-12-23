@@ -1724,6 +1724,78 @@ fn yazilamayan_yerde_asil_dosya_durur() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Virüs tarayıcısı gibi: dosyayı silmeye ve ad değiştirmeye kapalı açar, 600 ms sonra bırakır.
+#[cfg(windows)]
+fn kisa_sure_tut(p: &std::path::Path) -> std::thread::JoinHandle<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(3) // okuma ve yazma paylaşılır, silme paylaşılmaz
+        .open(p)
+        .unwrap();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        drop(f);
+    })
+}
+/// Başka programın bir anlığına tuttuğu dosya şifrelemeyi, yedeği ve geri yüklemeyi durdurmaz.
+#[cfg(windows)]
+#[test]
+fn kisa_sure_tutulan_dosya_beklenir() {
+    let d = gecici_dizin("tutulan");
+    let yol = d.join("masat.db");
+    let mut db = dosyada(&yol);
+    let once = ozet(&db);
+    let (a, k) = anahtarli();
+    let (yedek, guv) = (d.join("y.masat"), d.join("g.masat"));
+    let mut hatalar = vec![];
+    // Asıl dosya ile önceki denemeden kalan dosyalar.
+    for ad in [
+        "masat.db",
+        "masat.db.eski",
+        "masat.db.yeni",
+        "masat.anahtar.tmp",
+    ] {
+        let p = d.join(ad);
+        if !p.exists() {
+            std::fs::write(&p, "artık").unwrap();
+        }
+        let t = kisa_sure_tut(&p);
+        let r = kasa_dosya::sifrele(db, &yol, &a, &k);
+        t.join().unwrap();
+        db = match r {
+            Ok(s) => kasa_dosya::sifreyi_kaldir(s, &yol, &k)
+                .map_err(|e| e.1)
+                .unwrap(),
+            Err(e) => {
+                hatalar.push(format!("{ad}: {}", e.1));
+                e.0.unwrap()
+            }
+        };
+        assert_eq!(ozet(&db), once, "{ad}");
+    }
+    let mut db = kasa_dosya::sifrele(db, &yol, &a, &k)
+        .map_err(|e| e.1)
+        .unwrap();
+    // Üzerine yazılan yedek ve geri yüklemede değişen asıl dosya.
+    kasa_dosya::yedek_yaz(&db, Some(&a), &yedek).unwrap();
+    let t = kisa_sure_tut(&yedek);
+    if let Err(e) = kasa_dosya::yedek_yaz(&db, Some(&a), &yedek) {
+        hatalar.push(format!("yedek: {e}"));
+    }
+    t.join().unwrap();
+    let sifre = Some((a.clone(), k.clone()));
+    let t = kisa_sure_tut(&yol);
+    if let Err(e) = kasa_dosya::geri_yukle(&mut db, &yol, &yedek, &guv, Some(&k), &sifre) {
+        hatalar.push(format!("geri yükleme: {e}"));
+    }
+    t.join().unwrap();
+    assert!(hatalar.is_empty(), "{hatalar:#?}");
+    assert_eq!(ozet(&db), once);
+    drop(db);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 // --- Şifreli yedek ---
 #[test]
 fn yedek_kabi_gidis_donus() {
@@ -2181,6 +2253,8 @@ fn kesme_denemesi(ad: &str, geri_yukleme: bool) {
     let once = ozet(&db);
     drop(db);
     let mut gorulen = std::collections::BTreeMap::new();
+    // Yardımcı sürecin iletileri; veri klasörünün dışında durur.
+    let gunluk = d.with_extension("gunluk");
     for i in 0..40u64 {
         let _ = std::fs::remove_file(d.join("basladi"));
         let mut komut = std::process::Command::new(std::env::current_exe().unwrap());
@@ -2190,17 +2264,37 @@ fn kesme_denemesi(ad: &str, geri_yukleme: bool) {
         let mut is = komut
             .args(["--exact", "testler::kesme_isi", "--ignored"])
             .env("MASAT_KESME", &yol)
+            .arg("--nocapture")
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
+            .stderr(std::fs::File::create(&gunluk).unwrap())
             .spawn()
             .unwrap();
         let bas = std::time::Instant::now();
         while !d.join("basladi").exists() {
-            assert!(bas.elapsed().as_secs() < 20);
+            // Hata verip kapanan süreç ile yavaş çalışan süreç ayrı bildirilir.
+            if let Some(kod) = is.try_wait().unwrap() {
+                panic!(
+                    "{i}: yardımcı süreç hazırlıkta kapandı ({kod}), {:?}: {}\n{}",
+                    bas.elapsed(),
+                    std::fs::read_to_string(&gunluk).unwrap_or_default(),
+                    dosyalar(&d).join(" ")
+                );
+            }
+            if bas.elapsed().as_secs() >= 60 {
+                let _ = is.kill();
+                panic!(
+                    "{i}: hazırlık 60 saniyede bitmedi: {}",
+                    dosyalar(&d).join(" ")
+                );
+            }
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         std::thread::sleep(std::time::Duration::from_micros(i * 2300 % 60_000));
-        assert!(is.try_wait().unwrap().is_none(), "iş kendiliğinden bitti");
+        assert!(
+            is.try_wait().unwrap().is_none(),
+            "{i}: iş kendiliğinden bitti: {}",
+            std::fs::read_to_string(&gunluk).unwrap_or_default()
+        );
         is.kill().unwrap();
         is.wait().unwrap();
         *gorulen.entry(dosyalar(&d).join(" ")).or_insert(0) += 1;
@@ -2223,6 +2317,7 @@ fn kesme_denemesi(ad: &str, geri_yukleme: bool) {
         }
     }
     println!("{gorulen:#?}");
+    let _ = std::fs::remove_file(&gunluk);
     let _ = std::fs::remove_dir_all(&d);
 }
 

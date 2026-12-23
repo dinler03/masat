@@ -31,7 +31,7 @@ enum Icerik {
 }
 fn icerik(p: &Path) -> std::io::Result<Icerik> {
     let mut b = Vec::new();
-    File::open(p)?.take(16).read_to_end(&mut b)?;
+    inatla(|| File::open(p))?.take(16).read_to_end(&mut b)?;
     Ok(if b.is_empty() {
         Icerik::Bos
     } else if b == DUZ_BASLIK {
@@ -75,7 +75,7 @@ fn gunlugu_tasi(kimden: &Path, kime: &Path) -> std::io::Result<()> {
     for ek in GUNLUKLER {
         let g = ekli(kimden, ek);
         if g.exists() {
-            std::fs::rename(g, ekli(kime, ek))?;
+            adini_degistir(&g, &ekli(kime, ek))?;
         }
     }
     // Paylaşım dosyasında kayıt yoktur; SQLite yeniden oluşturur.
@@ -94,10 +94,31 @@ fn eskiyi_koy(yol: &Path) -> std::io::Result<()> {
         yan_dosyalari_sil(yol)?;
     }
     // Asıl dosya yoksa yanındaki günlük `.eski` dosyanındır: taşıma yarıda kesilmiştir.
-    std::fs::rename(&eski, yol)
+    adini_degistir(&eski, yol)
 }
-fn varsa_sil(p: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(p) {
+/// Windows'ta virüs programı veya dizin oluşturucu bir dosyayı kısa süre tutabilir. Böyle bir
+/// hatada işlem 2 saniyeye kadar yeniden denenir; diğer hatalar hemen döner.
+pub fn inatla<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let bas = std::time::Instant::now();
+    loop {
+        match f() {
+            // Erişim engellendi, paylaşma ihlali, kilit ihlali.
+            Err(e)
+                if cfg!(windows)
+                    && matches!(e.raw_os_error(), Some(5 | 32 | 33))
+                    && bas.elapsed().as_millis() < 2000 =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            r => return r,
+        }
+    }
+}
+pub fn adini_degistir(kimden: &Path, kime: &Path) -> std::io::Result<()> {
+    inatla(|| std::fs::rename(kimden, kime))
+}
+pub fn varsa_sil(p: &Path) -> std::io::Result<()> {
+    match inatla(|| std::fs::remove_file(p)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
@@ -155,7 +176,7 @@ pub fn baslangic(yol: &Path) -> Acilis {
                 gunlugu_tasi(yol, &eski)?;
             }
             yan_dosyalari_sil(yol)?;
-            std::fs::rename(kaynak, yol)
+            adini_degistir(kaynak, yol)
         };
         if let Err(e) = koy() {
             return Acilis::Sorun(format!("Yarım kalan dosya değişimi tamamlanamadı: {e}"));
@@ -275,7 +296,7 @@ pub fn kopyala(
     })
 }
 fn diske_indir(p: &Path) -> std::io::Result<()> {
-    std::fs::OpenOptions::new().write(true).open(p)?.sync_all()
+    inatla(|| std::fs::OpenOptions::new().write(true).open(p))?.sync_all()
 }
 
 /// Dosya değişimi olmadı: ileti ve asıl dosyanın yerinde olup olmadığı. `yerinde` false ise
@@ -295,12 +316,12 @@ fn yerine_koy(yol: &Path) -> Result<bool, Olmadi> {
         varsa_sil(&eski)?;
         yan_dosyalari_sil(&eski)?;
         if yol.exists() {
-            std::fs::rename(yol, &eski)?;
+            adini_degistir(yol, &eski)?;
             tasindi = true;
             gunlugu_tasi(yol, &eski)?;
         }
         yan_dosyalari_sil(yol)?;
-        std::fs::rename(&yeni, yol)?;
+        adini_degistir(&yeni, yol)?;
         klasoru_indir(yol);
         Ok(())
     };
@@ -335,8 +356,13 @@ pub fn koy_ve_ac(yol: &Path, k: Option<&VeriAnahtari>) -> Result<Db, Olmadi> {
 /// Asıl dosyayı `.eski`den geri getirir. Windows'ta virüs programı dosyayı kısa süre tutabildiği
 /// için birkaç kez denenir. Dosya yerine döndüyse true.
 fn geri_al(yol: &Path) -> bool {
+    let bas = std::time::Instant::now();
     for deneme in 0..10 {
         if deneme > 0 {
+            // Adımlar kendi içinde de bekler; kalıcı bir engelde ekran dakikalarca durmasın.
+            if bas.elapsed().as_secs() >= 5 {
+                break;
+            }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         if eskiyi_koy(yol).is_ok() {
@@ -529,14 +555,14 @@ fn kap_yaz(a: &AnahtarDosyasi, veritabani: &Path, hedef: &Path) -> std::io::Resu
     let tmp = ekli(hedef, ".tmp");
     let metin = a.metin();
     let yaz = || -> std::io::Result<()> {
-        let mut f = File::create(&tmp)?;
+        let mut f = inatla(|| File::create(&tmp))?;
         f.write_all(KAP_BASLIK)?;
         f.write_all(&(metin.len() as u32).to_le_bytes())?;
         f.write_all(metin.as_bytes())?;
-        std::io::copy(&mut File::open(veritabani)?, &mut f)?;
+        std::io::copy(&mut inatla(|| File::open(veritabani))?, &mut f)?;
         f.sync_all()?;
         drop(f);
-        std::fs::rename(&tmp, hedef)
+        adini_degistir(&tmp, hedef)
     };
     yaz().inspect_err(|_| {
         let _ = varsa_sil(&tmp);

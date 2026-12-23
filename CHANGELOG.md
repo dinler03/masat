@@ -41,6 +41,7 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Anahtar dosyası bozulursa yedek eşi kullanılır ve dosya onarılır. Anahtar dosyaları kaybolursa şifreli bir yedekten geri alınabilir; kayıtlar güncel halleriyle kalır, anahtar yazılamazsa da eski yedeğe dönülmez.
 
 ### Düzeltildi
+- Windows'ta virüs programı bir dosyayı kısa süre tuttuğunda şifreleme, yedek alma ve geri yükleme hemen hata vermez; 2 saniyeye kadar yeniden denenir.
 - Linux programı daha eski dağıtımlar için derlenir (glibc 2.28: Ubuntu 20.04, Debian 10, RHEL 8 ve sonrası); 1.3.1 yalnızca çok yeni dağıtımlarda açılıyordu.
 - Veritabanı açılamadığında yedek geri yüklenirse, açılamayan dosya artık `Yedekler` klasöründe `_acilamayan` ekiyle saklanır; eskiden üzerine yazılıyordu.
 - Veritabanı açılamadığında kayıt girilemez; eskiden girilen kayıtlar program kapanınca kayboluyordu.
