@@ -39,7 +39,8 @@
 | **Kasa ve banka** | Kasa, banka ve POS hesapları. Tahsilat, ödeme, hesaplar arası virman, makbuz PDF'i, hesap ekstresi |
 | **Çek ve senet** | Alınan ve verilen evrak portföyü, vade takibi. Tahsil, tedarikçiye ciro, karşılıksız, iade, verilen evrakın ödenmesi; bakiyeler otomatik güncellenir |
 | **Giderler** | Kategorili giderler, KDV dahil tutar, ödendiği hesap |
-| **Raporlar** | Kâr/zarar, KDV, ürün ve cari bazında satış, alacak ve borç yaşlandırma, stok durumu, stok hareketleri, çek-senet listesi, giderler. Hepsi PDF ve Excel (CSV) |
+| **Personel** | Personel kartı, aylık net maaş, avans, ödeme ve iade; personele kalan borç. Ayın maaşlarını topluca yazma, makbuz ve personel ekstresi PDF'i. Resmî bordro değildir; SGK ve vergi hesaplamaz |
+| **Raporlar** | Kâr/zarar, KDV, ürün ve cari bazında satış, alacak ve borç yaşlandırma, stok durumu, stok hareketleri, çek-senet listesi, giderler, personel durumu. Hepsi PDF ve Excel (CSV) |
 | **Ayarlar** | Firma bilgileri ve logo, aydınlık veya karanlık tema, vade takibini açma/kapatma, yedek alma ve geri yükleme |
 
 Tutar, miktar ve tarih alanları yazarken kendiliğinden biçimlenir (`10000` → `10.000`, `11122026` → `11.12.2026`). Cari bakiyeleri alacaklıysanız yeşil, borçluysanız kırmızı görünür.
@@ -55,8 +56,8 @@ Görüntüler örnek veriyle hazırlanmıştır.
 | ![Fatura girişi](docs/ekran/fatura.png) | ![Cariler](docs/ekran/cariler.png) |
 | **Stok** | **Çek ve senet** |
 | ![Stok](docs/ekran/stok.png) | ![Çek ve senet](docs/ekran/cek-senet.png) |
-
-![Raporlar](docs/ekran/raporlar.png)
+| **Personel** | **Raporlar** |
+| ![Personel](docs/ekran/personel.png) | ![Raporlar](docs/ekran/raporlar.png) |
 
 Karanlık tema (sol menüden veya Ayarlar'dan açılır):
 
@@ -82,6 +83,7 @@ Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; f
 |---|---|
 | F2 / F3 | Satış / alış faturası |
 | F4 / F5 | Tahsilat / ödeme |
+| F6 | Personel ekranı |
 | Ctrl+1 … Ctrl+9 | Menüdeki ekranlar (sırasıyla) |
 | Yukarı / aşağı ok | Listede gezin |
 | Page Up / Page Down | 10 satır atla |
@@ -101,6 +103,7 @@ Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; f
 - **Vade takibi:** Ayarlar'dan kapatılabilir. Kapalıyken vade alanları, vadesi geçen uyarıları ve yaşlandırma raporları gizlenir; ana panelde vade listeleri yerine en yüksek alacak ve borç bakiyeleri gösterilir. Kayıtlı vadeler silinmez.
 - **KDV:** hesaplanan (satış) − indirilecek (alış ve gider) = ödenecek ya da devreden KDV.
 - **Çek/senet:** alınan evrak girildiğinde müşteri borcu düşer, tahsil edilince para hesaba girer; ciro edilince tedarikçi borcu düşer; karşılıksız veya iade olursa müşteri borcu geri gelir. Verilen evrak tedarikçi borcunu düşürür, ödendiğinde para hesaptan çıkar.
+- **Personel:** kalan = maaş + iade − avans − ödeme. Avans ve ödeme kasadan veya bankadan çıkar ama gider sayılmaz; gider, maaşın kendisidir ve ait olduğu aya yazılır. İşe giriş ve ayrılış ayında maaş 30 gün üzerinden önerilir, tutar değiştirilebilir.
 - **Biçimler:** tarih `GG.AA.YYYY`, sayı `1.234,50` veya `1234.5`.
 
 ## Veriler ve yedekleme
@@ -154,7 +157,7 @@ src/
 - [ ] Teklif → sipariş → irsaliye → fatura akışı
 - [ ] Döviz ile işlem
 - [ ] Mutabakat mektubu
-- [ ] Personel avans ve maaş
+- [x] Personel avans ve maaş
 - [ ] e-Fatura / e-Arşiv (bir GİB entegratörü hesabı gerektirir)
 - [ ] Çok kullanıcılı giriş
 

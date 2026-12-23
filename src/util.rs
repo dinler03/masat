@@ -366,7 +366,8 @@ pub fn iso(s: &str) -> Option<String> {
     if !(1..=12).contains(&mi) || !(1..=31).contains(&di) || !(1900..=2200).contains(&yi) {
         return None;
     }
-    Some(format!("{yi:04}-{mi:02}-{di:02}"))
+    // 31 Şubat gibi takvimde olmayan günler kabul edilmez.
+    Some(format!("{yi:04}-{mi:02}-{di:02}")).filter(|t| gunden(gun(t)) == *t)
 }
 /// ISO -> "GG.AA.YYYY"
 pub fn tarih(t: &str) -> String {

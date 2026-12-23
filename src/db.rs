@@ -7,7 +7,12 @@ use std::path::Path;
 
 pub type Sonuc<T> = Result<T, String>;
 fn h<E: std::fmt::Display>(e: E) -> String {
-    e.to_string()
+    let e = e.to_string();
+    if e.contains("readonly database") {
+        "Veritabanı açılamadığı için kayıt kaydedilemez. Programı kapatıp yeniden açın veya Ayarlar'dan bir yedeği geri yükleyin.".into()
+    } else {
+        e
+    }
 }
 
 #[derive(Clone, Default, Debug)]
@@ -417,6 +422,8 @@ CREATE INDEX IF NOT EXISTS satir_fatura ON satir(fatura_id);
 
 pub struct Db {
     pub c: Connection,
+    /// Asıl dosya açılamadığı için boş ve salt okunur bir bellek veritabanı kullanılıyor.
+    pub gecici: bool,
 }
 
 impl Db {
@@ -442,7 +449,14 @@ impl Db {
             )
             .map_err(h)?;
         }
-        Ok(Db { c })
+        Ok(Db { c, gecici: false })
+    }
+    /// Asıl dosya açılamadığında ekranların çizilebilmesi için boş veritabanı. Yazma kapalıdır;
+    /// yoksa girilen kayıtlar program kapanınca kaybolurdu.
+    pub fn gecici() -> Sonuc<Db> {
+        let d = Db::ac(Path::new(":memory:"))?;
+        d.c.pragma_update(None, "query_only", true).map_err(h)?;
+        Ok(Db { gecici: true, ..d })
     }
 
     pub fn yukle(&self) -> Sonuc<Veri> {
@@ -939,6 +953,9 @@ impl Db {
     }
 
     pub fn yedekle(&self, hedef: &Path) -> Sonuc<()> {
+        if self.gecici {
+            return Err("Veritabanı açılamadığı için yedek alınamaz.".into());
+        }
         let _ = std::fs::remove_file(hedef);
         self.c
             .execute("VACUUM INTO ?", [hedef.to_string_lossy()])

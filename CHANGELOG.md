@@ -4,6 +4,24 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+## [1.4.0] - 2026-12-23
+
+### Eklendi
+- Personel ekranı (F6): personel kartı, aylık net maaş, avans, ödeme ve iade; personele kalan borç.
+- "Ayın maaşlarını yaz": çalışan personelin maaşlarını tek seferde yazar. Aynı ayın maaşı ikinci kez yazılamaz; işe giriş ve ayrılış ayında tutar 30 gün üzerinden önerilir ve değiştirilebilir.
+- Avans, ödeme ve iade makbuzu, personel ekstresi PDF'i ve "Personel durumu" raporu.
+- Maaşlar kâr/zarar ve gider raporunda ait oldukları ayın gideri olur. Avans ve ödemeler yalnızca kasa veya bankayı etkiler, ayrıca gider yazılmaz.
+
+### Değişti
+- Daha yeni bir Masat sürümünün veritabanı veya yedeği açılmaz, programın güncellenmesi istenir.
+- "Giderler"de "Personel" kategorisi SGK, yemek gibi masraflar içindir; maaş ve avans Personel ekranından girilir. Daha önce gider olarak girilmiş maaşlar olduğu gibi kalır.
+
+### Düzeltildi
+- Veritabanı açılamadığında yedek geri yüklenirse, açılamayan dosya artık `Yedekler` klasöründe `_acilamayan` ekiyle saklanır; eskiden üzerine yazılıyordu.
+- Veritabanı açılamadığında kayıt girilemez; eskiden girilen kayıtlar program kapanınca kayboluyordu.
+- Geri yükleme sırasında kopyalama yarım kalırsa mevcut veritabanı bozulmaz.
+- 31.02.2026 gibi takvimde olmayan tarihler kabul edilmez.
+
 ## [1.3.1] - 2026-12-17
 
 ### Eklendi
@@ -111,7 +129,8 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.3.1...HEAD
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/dinler03/masat/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/dinler03/masat/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/dinler03/masat/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/dinler03/masat/compare/v1.2.0...v1.2.1

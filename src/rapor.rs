@@ -422,7 +422,14 @@ pub fn personel_ekstre_pdf(v: &Veri, pid: i64, bas: &str, bit: &str) -> Ekstre {
         devir_adi: "Devreden bakiye",
         ..Default::default()
     };
-    for o in personel_olaylar(v, pid) {
+    let olaylar = personel_olaylar(v, pid);
+    // Ay bitmeden yazılan maaşın tarihi ayın sonudur; ekstre o günü de kapsar.
+    let son = match olaylar.last() {
+        _ if !bit.is_empty() => bit.to_string(),
+        Some(o) => o.tarih.clone().max(bugun()),
+        None => bugun(),
+    };
+    for o in olaylar {
         if !aralikta(&o.tarih, "", bit) {
             continue;
         }
@@ -438,11 +445,10 @@ pub fn personel_ekstre_pdf(v: &Veri, pid: i64, bas: &str, bit: &str) -> Ekstre {
             once,
         );
     }
-    e.donem_yaz(bas, bit);
-    let b = bugun();
+    e.donem_yaz(bas, &son);
     e.kutu = format!(
         "{} itibarıyla {}",
-        tarih(if bit.is_empty() { &b } else { bit }),
+        tarih(&son),
         if e.bakiye > 0.005 {
             "borcunuz"
         } else if e.bakiye < -0.005 {
@@ -1011,6 +1017,7 @@ pub fn personel_durum(v: &Veri, bas: &str, bit: &str) -> Rapor {
         ],
     );
     let mut top = [0.0; 6];
+    let mut fazla = 0.0;
     for p in &v.personeller {
         // Devreden, maaş, avans, ödeme, iade, kalan
         let mut t = [0.0; 6];
@@ -1039,6 +1046,7 @@ pub fn personel_durum(v: &Veri, bas: &str, bit: &str) -> Rapor {
         for (a, b) in top.iter_mut().zip(t) {
             *a += b;
         }
+        fazla += (-t[5]).max(0.0);
         let mut s = vec![p.ad.clone(), p.gorev.clone()];
         s.extend(t.map(para));
         r.ekle(s, if t[5] < -0.005 { 1 } else { 0 });
@@ -1048,7 +1056,13 @@ pub fn personel_durum(v: &Veri, bas: &str, bit: &str) -> Rapor {
         "Ödenen (avans ve ödeme, iade düşülmüş)",
         para(top[2] + top[3] - top[4]),
     );
-    r.ozet("Personele kalan borç", format!("{} TL", para(top[5])));
+    if fazla > 0.005 {
+        r.ozet("Personele fazla ödenen", para(fazla));
+    }
+    r.ozet(
+        "Personele kalan borç",
+        format!("{} TL", para(top[5] + fazla)),
+    );
     r
 }
 

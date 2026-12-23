@@ -59,6 +59,12 @@ impl Ozet {
     pub fn kasa(&self, h: i64) -> f64 {
         self.hesap.get(&h).copied().unwrap_or(0.0)
     }
+    /// (personele kalan borç, personele fazla ödenen); biri diğerini götürmez.
+    pub fn personel_toplam(&self) -> (f64, f64) {
+        self.personel
+            .values()
+            .fold((0.0, 0.0), |(b, f), k| (b + k.max(0.0), f + (-k).max(0.0)))
+    }
     pub fn personel_kalan(&self, p: i64) -> f64 {
         self.personel.get(&p).copied().unwrap_or(0.0)
     }

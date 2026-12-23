@@ -1203,3 +1203,128 @@ fn maas_listesi() {
         (b, "2026-01", 13333.33)
     );
 }
+
+/// Veritabanı açılamadıysa geri yükleme, açılamayan dosyayı saklamadan üzerine yazmaz.
+#[test]
+fn acilamayan_veritabani_saklanir() {
+    use crate::ekran::ayarlar::geri_yukle_dosya;
+    let dir = std::env::temp_dir().join(format!("masat_geri_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (yol, yedek, guv) = (dir.join("masat.db"), dir.join("y.db"), dir.join("guv.db"));
+    let eski = db();
+    personel(&eski, "Yedekteki", 1.0, "");
+    eski.yedekle(&yedek).unwrap();
+    // Asıl dosya daha yeni sürümden: program onu açamaz, geçici veritabanıyla başlar.
+    let asil = Db::ac(&yol).unwrap();
+    personel(&asil, "Asıl kayıt", 1.0, "");
+    asil.c
+        .pragma_update(None, "user_version", SEMA_SURUM + 1)
+        .unwrap();
+    drop(asil);
+    assert!(Db::ac(&yol).is_err());
+    let mut d = Db::gecici().unwrap();
+    // Geçici veritabanına kayıt girilemez ve ondan yedek alınamaz.
+    assert!(
+        d.personel(&Personel {
+            ad: "x".into(),
+            ..Default::default()
+        })
+        .unwrap_err()
+        .contains("kaydedilemez")
+    );
+    assert!(d.yedekle(&dir.join("bos.db")).is_err());
+    geri_yukle_dosya(&mut d, &yol, &yedek, &guv).unwrap();
+    assert!(!d.gecici);
+    assert_eq!(d.yukle().unwrap().personeller[0].ad, "Yedekteki");
+    let c = rusqlite::Connection::open(&guv).unwrap();
+    let ad: String = c
+        .query_row("SELECT ad FROM personel", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(ad, "Asıl kayıt");
+    drop(c);
+    // Olağan durumda güvenlik yedeği açık veritabanından alınır.
+    personel(&d, "Sonradan", 1.0, "");
+    geri_yukle_dosya(&mut d, &yol, &yedek, &guv).unwrap();
+    assert_eq!(d.yukle().unwrap().personeller.len(), 1);
+    drop(d);
+    assert_eq!(Db::ac(&guv).unwrap().yukle().unwrap().personeller.len(), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+/// Başka aya bakıp dönünce o ay için yazılan tutarlar ve seçimler durur.
+#[test]
+fn maas_formu_ay_degisince_korunur() {
+    use crate::ekran::personel::MaasForm;
+    let d = db();
+    personel(&d, "Ahmet", 30000.0, "");
+    personel(&d, "Mehmet", 25000.0, "");
+    let v = d.yukle().unwrap();
+    let mut f = MaasForm::hazirla(&v, "2026-01");
+    f.satirlar[0].tutar = "32.500".into();
+    f.satirlar[1].sec = false;
+    f.ay_degistir(&v, "2026-02");
+    assert_eq!(f.donem, "2026-02");
+    assert_eq!(f.satirlar[0].tutar, "30.000");
+    f.ay_degistir(&v, "2026-01");
+    assert_eq!(f.satirlar[0].tutar, "32.500");
+    assert!(!f.satirlar[1].sec);
+}
+/// Biri alacaklı, biri fazla almışsa tutarlar birbirini götürmez.
+#[test]
+fn personel_borcu_ve_fazla_odeme_ayri() {
+    let (d, _, _, _, kasa) = kur();
+    let a = personel(&d, "Alacaklı", 0.0, "");
+    let b = personel(&d, "Fazla alan", 0.0, "");
+    d.personel_hareket(&hareket(a, "Maaş", "2026-01-31", 10000.0, None))
+        .unwrap();
+    d.personel_hareket(&hareket(b, "Avans", "2026-01-31", 9000.0, Some(kasa)))
+        .unwrap();
+    let v = d.yukle().unwrap();
+    assert_eq!(Ozet::hesapla(&v).personel_toplam(), (10000.0, 9000.0));
+    let o = crate::rapor::personel_durum(&v, "", "").ozet;
+    let bul = |ad: &str| o.iter().find(|x| x.0 == ad).unwrap().1.clone();
+    assert_eq!(bul("Personele kalan borç"), "10.000,00 TL");
+    assert_eq!(bul("Personele fazla ödenen"), "9.000,00");
+}
+/// Ay bitmeden yazılan maaş, ekstrede ayın son gününün tarihiyle anılır.
+#[test]
+fn ekstre_tarihi_maasi_kapsar() {
+    let d = db();
+    let p = personel(&d, "Ahmet", 0.0, "");
+    d.personel_hareket(&hareket(p, "Maaş", "2099-12-10", 100.0, None))
+        .unwrap();
+    let v = d.yukle().unwrap();
+    let e = crate::rapor::personel_ekstre_pdf(&v, p, "", "");
+    assert_eq!(e.kutu, "31.12.2099 itibarıyla alacağınız");
+    assert!(e.donem.ends_with("31.12.2099"), "{}", e.donem);
+}
+#[test]
+fn olmayan_tarih_reddedilir() {
+    for t in ["31.02.2026", "29.02.2026", "31.04.2026", "2026-02-30"] {
+        assert_eq!(iso(t), None, "{t}");
+    }
+    assert_eq!(iso("29.02.2028").as_deref(), Some("2028-02-29"));
+}
+/// Seçili personel ayrılınca listeden kaybolup seçim başkasına geçmez.
+#[test]
+fn ayrilan_secili_personel_gorunur() {
+    use crate::ekran::personel::gorunenler;
+    let d = db();
+    let a = personel(&d, "Ahmet", 0.0, "");
+    let m = d
+        .personel(&Personel {
+            ad: "Mehmet".into(),
+            cikis: "2026-01-31".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let v = d.yukle().unwrap();
+    let ids = |hepsi, sec| -> Vec<i64> {
+        gorunenler(&v, hepsi, sec, "2026-02-10")
+            .iter()
+            .map(|p| p.id)
+            .collect()
+    };
+    assert_eq!(ids(false, Some(a)), [a]);
+    assert_eq!(ids(false, Some(m)), [a, m]);
+    assert_eq!(ids(true, None), [a, m]);
+}

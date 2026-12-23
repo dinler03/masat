@@ -260,37 +260,50 @@ pub fn geri_yukle(app: &mut App, p: &Path) {
         return;
     }
     let _ = std::fs::create_dir_all(yedek_dir());
-    if let Err(e) = app.db.yedekle(&yedek_yolu("_geri_yukleme_oncesi")) {
-        app.hata(&format!(
-            "Güvenlik yedeği alınamadı, geri yükleme yapılmadı: {e}"
-        ));
-        return;
-    }
-    // Dosyayı değiştirmeden önce bağlantıyı kapat (Windows açık dosyanın üzerine yazdırmaz).
-    match Db::ac(Path::new(":memory:")) {
-        Ok(m) => drop(std::mem::replace(&mut app.db, m)),
-        Err(e) => {
-            app.hata(&e);
-            return;
-        }
-    }
-    for ek in ["-wal", "-shm"] {
-        let _ = std::fs::remove_file(format!("{}{ek}", app.yol.display()));
-    }
-    let kopya = std::fs::copy(p, &app.yol);
-    match Db::ac(&app.yol) {
-        Ok(d) => app.db = d,
-        Err(e) => {
-            app.hata(&format!("Veritabanı yeniden açılamadı: {e}"));
-            return;
-        }
-    }
-    if let Err(e) = kopya {
-        app.hata(&format!("Yedek kopyalanamadı: {e}"));
-        return;
-    }
+    let guvenlik = yedek_yolu(if app.db.gecici {
+        "_acilamayan"
+    } else {
+        "_geri_yukleme_oncesi"
+    });
+    let r = geri_yukle_dosya(&mut app.db, &app.yol, p, &guvenlik);
     app.yenile();
     let f = app.v.firma.clone();
     app.ayar.firma_yukle(&f);
-    app.bilgi("Yedek geri yüklendi.");
+    match r {
+        Ok(_) => app.bilgi("Yedek geri yüklendi."),
+        Err(e) => app.hata(&e),
+    }
+}
+/// Denetlenmiş yedeği asıl dosyanın yerine koyar. Önce şimdiki veriyi `guvenlik` dosyasına saklar:
+/// veritabanı açıksa yedeğini alır, hiç açılamadıysa dosyayı olduğu gibi kopyalar.
+pub fn geri_yukle_dosya(db: &mut Db, yol: &Path, p: &Path, guvenlik: &Path) -> Result<(), String> {
+    let ekli = |y: &Path, ek: &str| PathBuf::from(format!("{}{ek}", y.display()));
+    let sakla = || -> Result<(), String> {
+        if !db.gecici {
+            return db.yedekle(guvenlik);
+        }
+        for ek in ["", "-wal"] {
+            let kaynak = ekli(yol, ek);
+            if kaynak.exists() {
+                std::fs::copy(kaynak, ekli(guvenlik, ek)).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    };
+    sakla().map_err(|e| format!("Güvenlik yedeği alınamadı, geri yükleme yapılmadı: {e}"))?;
+    // Yarım kopya asıl dosyayı bozmasın diye önce yanına kopyalanır, sonra yerine geçirilir.
+    let yeni = ekli(yol, ".yeni");
+    std::fs::copy(p, &yeni)
+        .map_err(|e| format!("Yedek kopyalanamadı, geri yükleme yapılmadı: {e}"))?;
+    // Dosyayı değiştirmeden önce bağlantıyı kapat (Windows açık dosyanın üzerine yazdırmaz).
+    drop(std::mem::replace(db, Db::gecici()?));
+    for ek in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(ekli(yol, ek));
+    }
+    let kondu = std::fs::rename(&yeni, yol);
+    *db = Db::ac(yol).map_err(|e| format!("Veritabanı yeniden açılamadı: {e}"))?;
+    kondu.map_err(|e| {
+        let _ = std::fs::remove_file(&yeni);
+        format!("Yedek yerine konamadı, kayıtlarınız değişmedi: {e}")
+    })
 }

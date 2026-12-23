@@ -412,6 +412,17 @@ pub fn gider_goster(app: &mut App, ui: &mut Ui) {
             ("Kayıt", gl.len().to_string(), palet().ink),
         ],
     );
+    let maas = crate::hesap::maas_gideri(v, &bas, &bit).1;
+    if maas > 0.0 {
+        ui.label(
+            RichText::new(format!(
+                "Bu aralıktaki personel maaşları ({} TL) bu listede yoktur; gider raporunda ve kâr hesabında ayrıca yer alır.",
+                para(maas)
+            ))
+            .small()
+            .color(palet().soluk),
+        );
+    }
     let kol: Vec<(String, f64, char)> = [
         ("Tarih", 12.0, 'L'),
         ("Kategori", 16.0, 'L'),

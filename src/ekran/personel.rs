@@ -128,6 +128,8 @@ pub struct MaasSatir {
 pub struct MaasForm {
     pub donem: String,
     pub satirlar: Vec<MaasSatir>,
+    /// Formda bakılan diğer aylar; dönülünce yazılanlar durur.
+    diger: std::collections::HashMap<String, Vec<MaasSatir>>,
 }
 impl MaasForm {
     pub fn hazirla(v: &Veri, donem: &str) -> Self {
@@ -157,7 +159,17 @@ impl MaasForm {
         MaasForm {
             donem: donem.into(),
             satirlar,
+            diger: Default::default(),
         }
+    }
+    pub fn ay_degistir(&mut self, v: &Veri, donem: &str) {
+        let yeni = self
+            .diger
+            .remove(donem)
+            .unwrap_or_else(|| Self::hazirla(v, donem).satirlar);
+        let eski = std::mem::replace(&mut self.satirlar, yeni);
+        self.diger
+            .insert(std::mem::replace(&mut self.donem, donem.into()), eski);
     }
     fn secilenler(&self) -> impl Iterator<Item = &MaasSatir> {
         self.satirlar.iter().filter(|s| s.sec && !s.yazilmis)
@@ -197,6 +209,22 @@ fn hareket_formu(app: &App) -> HareketForm {
     }
 }
 
+/// Listede görünen personel. Seçili kişi ayrılmış olsa da görünür; yoksa seçim başkasına kayar
+/// ve ödeme yanlış kişiye yazılabilirdi.
+pub fn gorunenler<'a>(
+    v: &'a Veri,
+    ayrilanlar: bool,
+    secili: Option<i64>,
+    bugun: &str,
+) -> Vec<&'a Personel> {
+    v.personeller
+        .iter()
+        .filter(|p| {
+            ayrilanlar || p.cikis.is_empty() || p.cikis.as_str() >= bugun || Some(p.id) == secili
+        })
+        .collect()
+}
+
 pub fn goster(app: &mut App, ui: &mut Ui) {
     let mut islem = 0;
     baslik(ui, "Personel", |ui| {
@@ -217,12 +245,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
         );
     } else {
         let d = &app.personel;
-        let gorunen: Vec<&Personel> = app
-            .v
-            .personeller
-            .iter()
-            .filter(|p| d.ayrilanlar || p.cikis.is_empty() || p.cikis >= bugun())
-            .collect();
+        let gorunen = gorunenler(&app.v, d.ayrilanlar, d.secili, &bugun());
         let sat: Vec<Vec<String>> = gorunen
             .iter()
             .map(|p| {
@@ -235,7 +258,7 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
             .collect();
         let ids: Vec<i64> = gorunen.iter().map(|p| p.id).collect();
         // Gizlenen ayrılmış personelin de alacağı kalmış olabilir; toplam hepsini kapsar.
-        let toplam: f64 = app.oz.personel.values().sum();
+        let (borc, fazla) = app.oz.personel_toplam();
         if d.secili.is_none_or(|s| !ids.contains(&s)) {
             app.personel.secili = ids.first().copied();
         }
@@ -260,16 +283,22 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
                         &sat,
                         &[],
                         sec_i,
-                        h - 100.0,
+                        h - 126.0,
                         &|_, j, m| (j == 2).then(|| bakiye_rengi(-sayi(m).unwrap_or(0.0))),
                     );
                     ui.add_space(6.0);
                     ui.checkbox(&mut app.personel.ayrilanlar, "Ayrılanları da göster");
                     ui.label(
-                        RichText::new(format!("Personele kalan borç: {} TL", para(toplam)))
+                        RichText::new(format!("Personele kalan borç: {} TL", para(borc)))
                             .family(kalin())
                             .size(16.0),
                     );
+                    if fazla > 0.005 {
+                        ui.label(
+                            RichText::new(format!("Fazla ödenen: {} TL", para(fazla)))
+                                .color(palet().soluk),
+                        );
+                    }
                 });
                 s.empty();
                 s.cell(|ui| detay(app, ui));
@@ -709,7 +738,8 @@ pub fn formlar(app: &mut App, ctx: &egui::Context) {
             },
         );
         if let Some(d) = ay {
-            app.personel.maas_form = Some(MaasForm::hazirla(&app.v, &d));
+            f.ay_degistir(&app.v, &d);
+            app.personel.maas_form = Some(f);
         } else if kaydet {
             match f.coz() {
                 Ok(l) => {

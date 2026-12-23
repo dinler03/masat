@@ -91,11 +91,12 @@ impl App {
             Err(e) => {
                 ilk_mesaj = Some((
                     format!(
-                        "Veritabanı açılamadı ({e}). Geçici bellekte çalışılıyor; kayıtlar saklanmayacak."
+                        "Veritabanı açılamadı: {}. Dosyanıza dokunulmadı; ekranlar bu yüzden boş ve kayıt girilemez.",
+                        e.trim_end_matches('.')
                     ),
                     true,
                 ));
-                Db::ac(std::path::Path::new(":memory:")).expect("bellek veritabanı")
+                Db::gecici().expect("bellek veritabanı")
             }
         };
         #[cfg(debug_assertions)]
