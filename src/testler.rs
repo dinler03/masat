@@ -1351,7 +1351,7 @@ fn sqlcipher_var() {
 }
 
 // --- Şifreleme anahtarları ---
-use crate::anahtar::{AnahtarDosyasi, Kdf, VeriAnahtari, kod_duzelt};
+use crate::anahtar::{AnahtarDosyasi, Kdf, VeriAnahtari, ekli, kod_duzelt};
 /// Testler hızlı bitsin diye zayıf ayar; program Kdf::GUCLU kullanır.
 const HIZLI: Kdf = Kdf {
     kib: 64,
@@ -3837,4 +3837,249 @@ fn kullanici_degisince_olcek_korunur() {
     gir(&mut kok, &mut s, 2, "ayşe parola");
     assert!((kare(&mut kok, 1500.0) - 1.0).abs() < 0.01);
     sil_dizin(&yol);
+}
+
+// --- Kurtarma sırasında güncel kayıtlar ---
+/// Program aniden kapanmış gibi: son cari yalnız `-wal` günlüğünde duran veritabanı yazar.
+/// (günlüksüz, günlüklü) cari sayısını döndürür.
+fn gunluklu(yol: &std::path::Path, k: Option<&VeriAnahtari>) -> (usize, usize) {
+    let gecici = yol.with_file_name("kapanmadan.db");
+    let kaynak = yol.with_file_name("kaynak.db");
+    drop(dosyada(&kaynak));
+    kasa_dosya::kopyala(&kaynak, None, &gecici, k).unwrap();
+    std::fs::remove_file(&kaynak).unwrap();
+    drop(Db::ac(&gecici, k).unwrap());
+    let db = Db::ac(&gecici, k).unwrap();
+    let once = db.yukle().unwrap().cariler.len();
+    db.cari(&Cari {
+        unvan: "Yalnız günlükte".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    for ek in ["", "-wal"] {
+        std::fs::copy(ekli(&gecici, ek), ekli(yol, ek)).unwrap();
+    }
+    drop(db);
+    std::fs::remove_file(&gecici).unwrap();
+    (once, once + 1)
+}
+fn cari_sayisi(yol: &std::path::Path, k: Option<&VeriAnahtari>) -> usize {
+    Db::ac(yol, k).unwrap().yukle().unwrap().cariler.len()
+}
+/// Yeni dosya yerine konamaz veya açılamazsa asıl dosya günlüğüyle birlikte geri gelir.
+#[test]
+fn geri_alinan_dosyanin_gunlugu_durur() {
+    let d = gecici_dizin("gunluk");
+    let (_, k) = anahtarli();
+    for (i, (sifreli, yeni)) in [(false, ""), (false, "bozuk"), (true, ""), (true, "bozuk")]
+        .into_iter()
+        .enumerate()
+    {
+        let k = sifreli.then_some(&k);
+        let c = d.join(i.to_string());
+        std::fs::create_dir_all(&c).unwrap();
+        let yol = c.join("masat.db");
+        let (once, sonra) = gunluklu(&yol, k);
+        // Kayıt gerçekten yalnız günlükte: günlüksüz kopyada görünmez.
+        std::fs::copy(&yol, c.join("yalin.db")).unwrap();
+        assert_eq!(cari_sayisi(&c.join("yalin.db"), k), once);
+        if !yeni.is_empty() {
+            std::fs::write(ekli(&yol, ".yeni"), "açılamayan yeni dosya").unwrap();
+        }
+        // Önceki değişimden kalan günlük bu dosyanınkiyle karışmaz.
+        std::fs::write(ekli(&yol, ".eski"), "önceden kalmış").unwrap();
+        std::fs::write(ekli(&yol, ".eski-wal"), "önceden kalmış günlük").unwrap();
+        assert!(kasa_dosya::koy_ve_ac(&yol, k).is_err());
+        assert_eq!(cari_sayisi(&yol, k), sonra, "durum {i}");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+/// Dosya değişimi hangi adımda kesilirse kesilsin, açılışta dönülen dosyanın günlüğü de gelir.
+#[test]
+fn kesilen_degisimde_gunluk_durur() {
+    let d = gecici_dizin("gunlukkesme");
+    for (i, (gunluk, bos_asil)) in [("-wal", false), (".eski-wal", false), (".eski-wal", true)]
+        .into_iter()
+        .enumerate()
+    {
+        let c = d.join(i.to_string());
+        std::fs::create_dir_all(&c).unwrap();
+        let yol = c.join("masat.db");
+        let (_, sonra) = gunluklu(&yol, None);
+        std::fs::rename(&yol, ekli(&yol, ".eski")).unwrap();
+        std::fs::rename(ekli(&yol, "-wal"), ekli(&yol, gunluk)).unwrap();
+        if bos_asil {
+            std::fs::write(&yol, "").unwrap();
+        }
+        assert!(matches!(kasa_dosya::baslangic(&yol), Acilis::Duz));
+        assert_eq!(cari_sayisi(&yol, None), sonra, "durum {i}");
+    }
+    // `.yeni` hazırsa o kullanılır; eski dosyanın günlüğü ona uygulanmaz, `.eski` yanında kalır.
+    let c = d.join("yeni");
+    std::fs::create_dir_all(&c).unwrap();
+    let yol = c.join("masat.db");
+    let (once, sonra) = gunluklu(&yol, None);
+    std::fs::copy(&yol, ekli(&yol, ".yeni")).unwrap();
+    std::fs::rename(&yol, ekli(&yol, ".eski")).unwrap();
+    assert!(matches!(kasa_dosya::baslangic(&yol), Acilis::Duz));
+    assert_eq!(cari_sayisi(&yol, None), once);
+    assert_eq!(cari_sayisi(&ekli(&yol, ".eski"), None), sonra);
+    kasa_dosya::temizle(&yol, false);
+    assert!(!dosyalar(&c).iter().any(|f| f.contains(".eski")));
+    let _ = std::fs::remove_dir_all(&d);
+}
+/// Geri yüklemeden önce saklanan `.eski` kopyası günlüğüyle saklanır.
+#[test]
+fn saklanan_kalintinin_gunlugu_durur() {
+    let d = gecici_dizin("gunlukkalinti");
+    let yol = d.join("masat.db");
+    let (_, sonra) = gunluklu(&yol, None);
+    for ek in ["", "-wal"] {
+        std::fs::rename(ekli(&yol, ek), ekli(&ekli(&yol, ".eski"), ek)).unwrap();
+    }
+    std::fs::write(&yol, "bozuk veritabanı").unwrap();
+    let yedek = d.join("yedek.db");
+    drop(dosyada(&yedek));
+    let y = d.join("Yedekler");
+    std::fs::create_dir_all(&y).unwrap();
+    let mut g = Db::gecici().unwrap();
+    kasa_dosya::geri_yukle(&mut g, &yol, &yedek, &y.join("a.db"), None, &None).unwrap();
+    assert_eq!(cari_sayisi(&y.join("a_eski.db"), None), sonra);
+    drop(g);
+    let _ = std::fs::remove_dir_all(&d);
+}
+/// Kayıtlar güncel, yalnız anahtar dosyası yazılamıyorsa eski yedeğe dönülmez.
+#[test]
+fn anahtar_yazilamazsa_eski_yedege_donulmez() {
+    use crate::ekran::kilit::{Cevap, Hata, yedekten};
+    // `.yedek` önce yazılır: engel ondaysa hiçbiri, asıl addaysa yalnız `.yedek` yazılabilir.
+    for engel in ["masat.anahtar.yedek", "masat.anahtar"] {
+        let d = gecici_dizin("anahtaryazilamaz");
+        let yol = d.join("masat.db");
+        let db = dosyada(&yol);
+        let (a, k) = anahtarli();
+        let db = kasa_dosya::sifrele(db, &yol, &a, &k)
+            .map_err(|e| e.1)
+            .unwrap();
+        let yedek = d.join("y.masat");
+        kasa_dosya::yedek_yaz(&db, Some(&a), &yedek).unwrap();
+        db.cari(&Cari {
+            unvan: "Yedekten sonra".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        let guncel = ozet(&db);
+        drop(db);
+        for f in ["masat.anahtar", "masat.anahtar.yedek"] {
+            std::fs::remove_file(d.join(f)).unwrap();
+        }
+        std::fs::create_dir_all(d.join(engel).join("dolu")).unwrap();
+        let mut c = yedekten(&yol, &yedek, "parola 123");
+        // Geri yükleme hiç denenmedi: açılamayan dosya diye bir kopya saklanmadı.
+        assert!(!d.join("Yedekler").exists(), "{engel}");
+        if engel == "masat.anahtar.yedek" {
+            let Cevap::Hata(Hata::Giris(e)) = c else {
+                panic!("{engel}")
+            };
+            assert!(e.contains("güncel") && e.contains("yeniden"), "{e}");
+            assert_eq!(ozet(&Db::ac(&yol, Some(&k)).unwrap()), guncel);
+            // Engel kalkınca aynı işlem anahtarı geri getirir, kayıtlar güncel kalır.
+            std::fs::remove_dir_all(d.join(engel)).unwrap();
+            c = yedekten(&yol, &yedek, "parola 123");
+        }
+        let Cevap::Acildi(x) = c else {
+            panic!("{engel}")
+        };
+        assert_eq!(ozet(&x.db), guncel, "{engel}");
+        assert!(x.mesaj.contains("güncel"), "{}", x.mesaj);
+        drop(x);
+        assert!(matches!(kasa_dosya::baslangic(&yol), Acilis::Sifreli(_)));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+/// Şifreli kalıntı da günlüğüyle saklanır; o yedeğe dönülünce son kayıtlar gelir.
+#[test]
+fn sifreli_kalintinin_gunlugu_geri_yuklenir() {
+    // Günlük `.eski` yanında veya (yarıda kesilen taşımada) asıl adın yanında olabilir.
+    for bolunmus in [false, true] {
+        let d = gecici_dizin("sifrelikalinti");
+        let yol = d.join("masat.db");
+        let (a, k) = anahtarli();
+        let (_, sonra) = gunluklu(&yol, Some(&k));
+        a.kaydet(&kasa_dosya::anahtar_yolu(&yol)).unwrap();
+        std::fs::rename(&yol, ekli(&yol, ".eski")).unwrap();
+        if !bolunmus {
+            std::fs::rename(ekli(&yol, "-wal"), ekli(&yol, ".eski-wal")).unwrap();
+            std::fs::write(&yol, "bozuk veritabanı").unwrap();
+        }
+        let yedek = d.join("yedek.db");
+        drop(dosyada(&yedek));
+        let y = d.join("Yedekler");
+        std::fs::create_dir_all(&y).unwrap();
+        let mut g = Db::gecici().unwrap();
+        kasa_dosya::geri_yukle(&mut g, &yol, &yedek, &y.join("a.db"), None, &None).unwrap();
+        drop(g);
+        let hedef = d.join("sinama");
+        std::fs::create_dir_all(&hedef).unwrap();
+        let mut b = Db::gecici().unwrap();
+        kasa_dosya::geri_yukle(
+            &mut b,
+            &hedef.join("masat.db"),
+            &y.join("a_eski.masat"),
+            &hedef.join("g"),
+            Some(&k),
+            &None,
+        )
+        .unwrap();
+        assert_eq!(b.yukle().unwrap().cariler.len(), sonra, "{bolunmus}");
+        assert!(!dosyalar(&hedef).iter().any(|f| f.contains(".gelen")));
+        drop(b);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+/// Açılamayan dosyanın güvenlik kopyası her iki günlüğü de içerir.
+#[test]
+fn guvenlik_kopyasi_gunlukleri_icerir() {
+    let d = gecici_dizin("gunlukkopya");
+    let yol = d.join("masat.db");
+    std::fs::write(&yol, "bozuk veritabanı").unwrap();
+    for ek in ["-wal", "-journal"] {
+        std::fs::write(ekli(&yol, ek), ek).unwrap();
+    }
+    let yedek = d.join("yedek.db");
+    drop(dosyada(&yedek));
+    let guvenlik = d.join("guvenlik.db");
+    let mut g = Db::gecici().unwrap();
+    kasa_dosya::geri_yukle(&mut g, &yol, &yedek, &guvenlik, None, &None).unwrap();
+    drop(g);
+    for ek in ["-wal", "-journal"] {
+        assert_eq!(std::fs::read(ekli(&guvenlik, ek)).unwrap(), ek.as_bytes());
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+/// Yedeğin anahtarı şimdiki kayıtları açıyorsa ama dosya daha yeni sürümünse eski yedeğe dönülmez.
+#[test]
+fn yeni_surumun_dosyasi_eski_yedege_donmez() {
+    use crate::ekran::kilit::{Cevap, Hata, yedekten};
+    let d = gecici_dizin("yenisurum");
+    let yol = d.join("masat.db");
+    let db = dosyada(&yol);
+    let (a, k) = anahtarli();
+    let db = kasa_dosya::sifrele(db, &yol, &a, &k)
+        .map_err(|e| e.1)
+        .unwrap();
+    let yedek = d.join("y.masat");
+    kasa_dosya::yedek_yaz(&db, Some(&a), &yedek).unwrap();
+    db.c.pragma_update(None, "user_version", 999).unwrap();
+    drop(db);
+    for f in ["masat.anahtar", "masat.anahtar.yedek"] {
+        std::fs::remove_file(d.join(f)).unwrap();
+    }
+    let once = std::fs::read(&yol).unwrap();
+    let Cevap::Hata(Hata::Giris(e)) = yedekten(&yol, &yedek, "parola 123") else {
+        panic!()
+    };
+    assert!(e.contains("daha yeni"), "{e}");
+    assert_eq!(std::fs::read(&yol).unwrap(), once);
+    let _ = std::fs::remove_dir_all(&d);
 }

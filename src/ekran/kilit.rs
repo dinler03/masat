@@ -645,13 +645,24 @@ pub fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
                 // Yalnız anahtar dosyası kaybolduysa kayıtlar günceldir; eski yedeğe dönülmez.
                 // Okunabilen bir anahtar dosyasının üzerine yazılmaz: parolası daha yeni olabilir.
                 let kayip = AnahtarDosyasi::oku(&kasa_dosya::anahtar_yolu(yol)).is_err();
-                let guncel = (kayip && Db::yedek_denetle(yol, Some(&k)).is_ok())
-                    .then(|| {
-                        Db::ac(yol, Some(&k))
-                            .and_then(|d| d.yukle().map(|_| d))
-                            .ok()
-                    })
-                    .flatten();
+                if kayip && Db::yeni_surum_mu(yol, Some(&k)) {
+                    return Cevap::Hata(Hata::Giris(
+                        "Kayıtlarınız duruyor, ama daha yeni bir Masat sürümüyle kaydedilmiş; yedeğe dönülmedi. Programı güncelleyip yeniden deneyin.".into(),
+                    ));
+                }
+                let guncel = if kayip && Db::yedek_denetle(yol, Some(&k)).is_ok() {
+                    match Db::ac(yol, Some(&k)).and_then(|d| d.yukle().map(|_| d)) {
+                        Ok(d) => Some(d),
+                        // Kayıtlar sağlam; geçici bir engel yüzünden eski yedeğe dönülmez.
+                        Err(e) => {
+                            return Cevap::Hata(Hata::Giris(format!(
+                                "Kayıtlarınız sağlam görünüyor, ama veritabanı açılamadı: {e} Yedeğe dönülmedi. Biraz bekleyip yeniden deneyin."
+                            )));
+                        }
+                    }
+                } else {
+                    None
+                };
                 if let Some(db) = &guncel {
                     // Eski yedekte şimdiki yöneticilerin hiçbiri yoksa kimse giremezdi.
                     let yuvalar = a.kullanicilar();
@@ -664,8 +675,17 @@ pub fn yedekten(yol: &Path, p: &Path, parola: &str) -> Cevap {
                         ));
                     }
                 }
-                if guncel.is_some() && a.kaydet(&kasa_dosya::anahtar_yolu(yol)).is_ok() {
+                if guncel.is_some() {
                     drop(guncel);
+                    let ay = kasa_dosya::anahtar_yolu(yol);
+                    // İki eşten biri yazıldıysa anahtar kurtulmuştur; öteki sonraki açılışta onarılır.
+                    if let Err(e) = a.kaydet(&ay)
+                        && AnahtarDosyasi::oku(&ay).is_err()
+                    {
+                        return Cevap::Hata(Hata::Giris(format!(
+                            "{e}. Kayıtlarınız güncel halleriyle duruyor, yedeğe dönülmedi. Biraz bekleyip yeniden deneyin."
+                        )));
+                    }
                     return gir_veya_sor(
                         yol,
                         a,

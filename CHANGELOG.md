@@ -17,6 +17,10 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geri yükleme bu bilgisayardaki kullanıcıları ve işlem kaydını eskiye döndürmez; geri yüklemeden sonra yeniden giriş yapılır.
 - Bu sürümle açılan veritabanı ve alınan yedekler daha eski Masat sürümlerinde açılmaz.
 
+### Düzeltildi
+- Yalnız anahtar dosyası kaybolduğunda anahtar yeniden yazılamazsa program artık eski yedeğe dönmez; kayıtların güncel olduğunu söyler ve yeniden denenmesini ister.
+- Yedek geri yükleme yarıda kalır veya başarısız olursa, veritabanına henüz işlenmemiş son kayıtlar da (`masat.db-wal`) veritabanıyla birlikte geri gelir.
+
 ## [1.5.0] - 2026-12-23
 
 ### Eklendi

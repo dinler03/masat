@@ -1335,6 +1335,18 @@ impl Db {
     /// Veritabanının tutarlı bir kopyasını alır (açıkken de güvenli).
     /// Geri yüklenecek dosyayı salt okunur açıp denetler: bozuk olmamalı ve Masat'ın oluşturmadığı
     /// tetikleyici veya görünüm içermemeli (bunlar kayıt yazılırken kendiliğinden SQL çalıştırabilir).
+    /// Dosya bu anahtarla okunuyor ama daha yeni bir Masat sürümünün mü?
+    pub fn yeni_surum_mu(yol: &Path, anahtar: Option<&VeriAnahtari>) -> bool {
+        Connection::open_with_flags(
+            yol,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .is_ok_and(|c| {
+            anahtar_ver(&c, anahtar).is_ok()
+                && c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                    .is_ok_and(|s| s > SEMA_SURUM)
+        })
+    }
     pub fn yedek_denetle(yol: &Path, anahtar: Option<&VeriAnahtari>) -> Sonuc<()> {
         let c = Connection::open_with_flags(
             yol,

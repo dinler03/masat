@@ -61,7 +61,9 @@ pub fn duz_yedekleri_sil(app: &mut App, liste: &[PathBuf]) {
         .iter()
         .filter(|p| {
             // Açılamayan veritabanının yanında saklanan günlük de kayıt içerir.
-            let _ = std::fs::remove_file(crate::anahtar::ekli(p, "-wal"));
+            for ek in ["-wal", "-journal"] {
+                let _ = std::fs::remove_file(crate::anahtar::ekli(p, ek));
+            }
             std::fs::remove_file(p).is_err()
         })
         .count();

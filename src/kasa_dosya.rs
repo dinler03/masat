@@ -66,6 +66,36 @@ fn yan_dosyalari_sil(p: &Path) -> std::io::Result<()> {
     }
     Ok(())
 }
+/// Henüz dosyaya işlenmemiş kayıtlar bunlarda durabilir; ait oldukları dosyayla birlikte taşınır.
+const GUNLUKLER: [&str; 2] = ["-wal", "-journal"];
+fn gunluk_var(p: &Path) -> bool {
+    GUNLUKLER.iter().any(|ek| ekli(p, ek).exists())
+}
+fn gunlugu_tasi(kimden: &Path, kime: &Path) -> std::io::Result<()> {
+    for ek in GUNLUKLER {
+        let g = ekli(kimden, ek);
+        if g.exists() {
+            std::fs::rename(g, ekli(kime, ek))?;
+        }
+    }
+    // Paylaşım dosyasında kayıt yoktur; SQLite yeniden oluşturur.
+    varsa_sil(&ekli(kimden, "-shm"))?;
+    varsa_sil(&ekli(kime, "-shm"))
+}
+/// `.eski` dosyayı günlüğüyle birlikte asıl yerine koyar. Günlük önce gelir: arada kesilirse
+/// `masat.db` yoktur ve `baslangic` işi tamamlar.
+fn eskiyi_koy(yol: &Path) -> std::io::Result<()> {
+    let eski = ekli(yol, ".eski");
+    if gunluk_var(&eski) {
+        yan_dosyalari_sil(yol)?;
+        varsa_sil(yol)?;
+        gunlugu_tasi(&eski, yol)?;
+    } else if yol.exists() {
+        yan_dosyalari_sil(yol)?;
+    }
+    // Asıl dosya yoksa yanındaki günlük `.eski` dosyanındır: taşıma yarıda kesilmiştir.
+    std::fs::rename(&eski, yol)
+}
 fn varsa_sil(p: &Path) -> std::io::Result<()> {
     match std::fs::remove_file(p) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
@@ -116,7 +146,18 @@ pub fn baslangic(yol: &Path) -> Acilis {
                 );
             }
         };
-        if let Err(e) = yan_dosyalari_sil(yol).and_then(|_| std::fs::rename(kaynak, yol)) {
+        let koy = || -> std::io::Result<()> {
+            if kaynak == &eski {
+                return eskiyi_koy(yol);
+            }
+            // Asıl dosya `.eski` olmuş ama günlüğü henüz taşınmamış.
+            if !yol.exists() && gunluk_var(yol) && !gunluk_var(&eski) {
+                gunlugu_tasi(yol, &eski)?;
+            }
+            yan_dosyalari_sil(yol)?;
+            std::fs::rename(kaynak, yol)
+        };
+        if let Err(e) = koy() {
             return Acilis::Sorun(format!("Yarım kalan dosya değişimi tamamlanamadı: {e}"));
         }
         klasoru_indir(yol);
@@ -237,17 +278,26 @@ fn diske_indir(p: &Path) -> std::io::Result<()> {
     std::fs::OpenOptions::new().write(true).open(p)?.sync_all()
 }
 
+/// Dosya değişimi olmadı: ileti ve asıl dosyanın yerinde olup olmadığı. `yerinde` false ise
+/// `masat.db` yoktur veya yeni dosyadır; eski kayıtlar sanılıp açılmamalı.
+#[derive(Debug)]
+pub struct Olmadi {
+    pub ileti: String,
+    pub yerinde: bool,
+}
 /// Hazırlanıp denetlenmiş `<yol>.yeni` dosyasını asıl dosyanın yerine koyar. Olmazsa eskisini geri
 /// getirir. Asıl dosya bu çağrıda `.eski` olduysa true döner (`geri_al` ancak o zaman çağrılır;
 /// daha önceden kalmış bir `.eski` sağlam dosyanın üzerine konmamalı).
-pub fn yerine_koy(yol: &Path) -> Sonuc<bool> {
+fn yerine_koy(yol: &Path) -> Result<bool, Olmadi> {
     let (yeni, eski) = (ekli(yol, ".yeni"), ekli(yol, ".eski"));
     let mut tasindi = false;
     let mut koy = || -> std::io::Result<()> {
         varsa_sil(&eski)?;
+        yan_dosyalari_sil(&eski)?;
         if yol.exists() {
             std::fs::rename(yol, &eski)?;
             tasindi = true;
+            gunlugu_tasi(yol, &eski)?;
         }
         yan_dosyalari_sil(yol)?;
         std::fs::rename(&yeni, yol)?;
@@ -256,31 +306,45 @@ pub fn yerine_koy(yol: &Path) -> Sonuc<bool> {
     };
     let r = koy();
     r.map(|_| tasindi).map_err(|e| {
-        if tasindi && !yol.exists() {
-            let _ = std::fs::rename(&eski, yol);
+        let yerinde = !tasindi || geri_al(yol);
+        if !yerinde {
+            // Açılış `.yeni` dosyasını seçip olmadı denen işi tamamlamasın; `.eski`yi bulsun.
+            let _ = varsa_sil(&yeni);
         }
-        format!("Yeni dosya yerine konamadı, kayıtlarınız değişmedi: {e}")
+        let durum = if yerinde {
+            "kayıtlarınız değişmedi"
+        } else {
+            "kayıtlarınız program yeniden açılınca geri gelir"
+        };
+        Olmadi {
+            ileti: format!("Yeni dosya yerine konamadı, {durum}: {e}"),
+            yerinde,
+        }
     })
 }
 /// `.yeni` dosyasını yerine koyar, açar ve okur. Açılamazsa asıl dosyaya döner.
-pub fn koy_ve_ac(yol: &Path, k: Option<&VeriAnahtari>) -> Sonuc<Db> {
+pub fn koy_ve_ac(yol: &Path, k: Option<&VeriAnahtari>) -> Result<Db, Olmadi> {
     let tasindi = yerine_koy(yol)?;
     Db::ac(yol, k)
         .and_then(|d| d.yukle().map(|_| d))
-        .inspect_err(|_| {
-            if tasindi {
-                geri_al(yol);
-            }
+        .map_err(|ileti| Olmadi {
+            ileti,
+            yerinde: !tasindi || geri_al(yol),
         })
 }
-/// Yeni dosya açılamazsa asıl dosyaya döner.
-fn geri_al(yol: &Path) {
-    let eski = ekli(yol, ".eski");
-    if eski.exists() {
-        let _ = yan_dosyalari_sil(yol);
-        let _ = std::fs::rename(&eski, yol);
-        klasoru_indir(yol);
+/// Asıl dosyayı `.eski`den geri getirir. Windows'ta virüs programı dosyayı kısa süre tutabildiği
+/// için birkaç kez denenir. Dosya yerine döndüyse true.
+fn geri_al(yol: &Path) -> bool {
+    for deneme in 0..10 {
+        if deneme > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        if eskiyi_koy(yol).is_ok() {
+            klasoru_indir(yol);
+            return true;
+        }
     }
+    false
 }
 /// Günlüğü dosyaya işleyip kapatır. Dosya başka bir pencerede de açıksa hata verir; yoksa o
 /// pencerede girilen kayıtlar eski dosyada kalıp kaybolurdu.
@@ -347,11 +411,15 @@ fn degistir(
             Ok(d)
         }
         Err(e) => {
-            let d = Db::ac(yol, simdiki).ok().map(|d| Db { oturum, ..d });
+            let d = e
+                .yerinde
+                .then(|| Db::ac(yol, simdiki).ok())
+                .flatten()
+                .map(|d| Db { oturum, ..d });
             if d.is_some() {
                 vazgec();
             }
-            Err(Box::new((d, e)))
+            Err(Box::new((d, e.ileti)))
         }
     }
 }
@@ -521,8 +589,20 @@ pub fn yedek_hazirla(
     }
     let acan = acan.ok_or("Bu yedek şifreli; parolası gerekiyor.")?;
     let gelen = ekli(yol, ".gelen");
-    let r = File::create(&gelen)
+    // Açılamayan dosyadan saklanan yedeğin son kayıtları yanındaki günlükte olabilir.
+    let gunlukler = || -> std::io::Result<()> {
+        for ek in GUNLUKLER {
+            let g = ekli(p, ek);
+            if g.exists() {
+                std::fs::copy(g, ekli(&gelen, ek))?;
+            }
+        }
+        Ok(())
+    };
+    let r = yan_dosyalari_sil(&gelen)
+        .and_then(|_| File::create(&gelen))
         .and_then(|mut h| std::io::copy(&mut f, &mut h))
+        .and_then(|_| gunlukler())
         .map_err(|e| format!("Yedek kopyalanamadı: {e}"))
         .and_then(|_| Db::yedek_denetle(&gelen, Some(acan)))
         .and_then(|_| kopyala(&gelen, Some(acan), &yeni, gecerli));
@@ -543,15 +623,29 @@ fn kalinti_sakla(kaynak: &Path, anahtar: &Path, guvenlik: &Path, ad: &str) -> So
         .unwrap_or_default();
     let hedef = |uzanti: &str| guvenlik.with_file_name(format!("{kok}{ad}.{uzanti}"));
     let kapali = icerik(kaynak).map_err(|e| e.to_string())? == Icerik::Kapali;
-    match AnahtarDosyasi::oku(anahtar) {
-        Ok(a) if kapali => kap_yaz(&a, kaynak, &hedef("masat")).map_err(|e| e.to_string()),
-        _ => {
-            let h = hedef("db");
-            std::fs::copy(kaynak, &h)
-                .and_then(|_| diske_indir(&h))
-                .map_err(|e| e.to_string())
+    let kopya = |kaynak: &Path, h: &Path| std::fs::copy(kaynak, h).and_then(|_| diske_indir(h));
+    let yaz = || -> std::io::Result<()> {
+        let h = match AnahtarDosyasi::oku(anahtar) {
+            Ok(a) if kapali => {
+                let h = hedef("masat");
+                kap_yaz(&a, kaynak, &h)?;
+                h
+            }
+            _ => {
+                let h = hedef("db");
+                kopya(kaynak, &h)?;
+                h
+            }
+        };
+        for ek in GUNLUKLER {
+            let g = ekli(kaynak, ek);
+            if g.exists() {
+                kopya(&g, &ekli(&h, ek))?;
+            }
         }
-    }
+        Ok(())
+    };
+    yaz().map_err(|e| e.to_string())
 }
 
 /// Yedeği asıl dosyanın yerine koyar. Önce şimdiki veriyi `guvenlik` dosyasına saklar: veritabanı
@@ -585,6 +679,12 @@ pub fn geri_yukle(
     if db.gecici {
         // Asıl dosya açılamadı: kayıtların sağlam kopyası kalıntılarda olabilir. Hazırlık
         // `.yeni` dosyasını sildiği için önce saklanır.
+        let eski = ekli(yol, ".eski");
+        if !yol.exists() && eski.exists() && gunluk_var(yol) && !gunluk_var(&eski) {
+            // Yarıda kesilen taşıma: asıl adın yanındaki günlük `.eski` dosyanındır.
+            gunlugu_tasi(yol, &eski)
+                .map_err(|e| format!("Güvenlik yedeği alınamadı, geri yükleme yapılmadı: {e}"))?;
+        }
         for (ek, ad) in [(".eski", "_eski"), (".yeni", "_yeni")] {
             kalinti_sakla(&ekli(yol, ek), &anahtar_yolu(yol), guvenlik, ad)
                 .map_err(|e| format!("Güvenlik yedeği alınamadı, geri yükleme yapılmadı: {e}"))?;
@@ -613,6 +713,7 @@ pub fn geri_yukle(
             for (kaynak, ek) in [
                 (yol.to_path_buf(), ""),
                 (ekli(yol, "-wal"), "-wal"),
+                (ekli(yol, "-journal"), "-journal"),
                 (ekli(&a, ".yedek"), ".anahtar.yedek"),
                 (a, ".anahtar"),
             ] {
@@ -666,16 +767,21 @@ pub fn geri_yukle(
                 // Açılamayan dosya da anahtarı da ilk haliyle kalır.
                 let _ = varsa_sil(&ekli(yol, ".yeni"));
                 anahtari_geri_koy();
-            } else if let Ok(d) = Db::ac(yol, sifre.as_ref().map(|s| &s.1)) {
+            } else if e.yerinde
+                && let Ok(d) = Db::ac(yol, sifre.as_ref().map(|s| &s.1))
+            {
                 *db = Db { oturum, ..d };
                 temizle(yol, sifre.is_some());
             }
             let devam = if db.gecici && !gecici {
-                " Kayıtlarınız silinmedi; programı kapatıp yeniden açın."
+                format!(
+                    " Kayıtlarınız silinmedi; programı kapatıp yeniden açın. Şimdiki halleri Yedekler klasöründeki {} dosyasında da duruyor.",
+                    guvenlik.file_name().unwrap_or_default().to_string_lossy()
+                )
             } else {
-                ""
+                String::new()
             };
-            Err(format!("Geri yükleme yapılamadı: {e}{devam}"))
+            Err(format!("Geri yükleme yapılamadı: {}{devam}", e.ileti))
         }
     }
 }
