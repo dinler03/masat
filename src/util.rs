@@ -343,6 +343,18 @@ pub fn simdi() -> u64 {
 pub fn bugun() -> String {
     gunden(((simdi() + 3 * 3600) / 86400) as i64)
 }
+/// Şimdi, "YYYY-AA-GG SS:DD:sn" (UTC+3).
+pub fn zaman() -> String {
+    let s = simdi() + 3 * 3600;
+    let g = s % 86400;
+    format!(
+        "{} {:02}:{:02}:{:02}",
+        gunden((s / 86400) as i64),
+        g / 3600,
+        g % 3600 / 60,
+        g % 60
+    )
+}
 pub fn gun_ekle(iso: &str, n: i64) -> String {
     gunden(gun(iso) + n)
 }

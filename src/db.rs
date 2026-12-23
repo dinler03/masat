@@ -3,7 +3,9 @@
 //! SQLite depolama. Tüm veri açılışta ve her yazmadan sonra belleğe (`Veri`) yüklenir;
 //! hesaplar bellekteki kopya üzerinde yapılır, yazmalar doğrudan SQLite'a gider.
 use crate::anahtar::VeriAnahtari;
-use rusqlite::{Connection, OpenFlags, params};
+use crate::util::{miktar, para, zaman};
+use crate::yetki::{Oturum, Yetki};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use std::path::Path;
 
 pub type Sonuc<T> = Result<T, String>;
@@ -130,6 +132,17 @@ impl Tur {
             Tur::Alis => "ALF",
             Tur::SatisIade => "SIF",
             Tur::AlisIade => "AIF",
+        }
+    }
+    pub fn satis_mi(self) -> bool {
+        matches!(self, Tur::Satis | Tur::SatisIade)
+    }
+    /// Bu türde fatura yazmak için gereken yetki.
+    pub fn yetki(self) -> Yetki {
+        if self.satis_mi() {
+            Yetki::SatisYaz
+        } else {
+            Yetki::AlisYaz
         }
     }
     /// Stoğa etkisi: +1 giriş, -1 çıkış.
@@ -331,12 +344,15 @@ pub struct Ayar {
     pub vade_takibi: bool,
     /// Karanlık tema (varsayılan: aydınlık).
     pub koyu_tema: bool,
+    /// Çok kullanıcılı kullanımda kaç dakika boşta kalınca ekran kilitlenir (0: kapalı).
+    pub kilit_dk: u32,
 }
 impl Default for Ayar {
     fn default() -> Self {
         Ayar {
             vade_takibi: true,
             koyu_tema: false,
+            kilit_dk: 10,
         }
     }
 }
@@ -411,7 +427,7 @@ impl Veri {
 
 /// Veritabanı yapısının sürümü (`PRAGMA user_version`). Yapı değişince artırılır; eski program
 /// yeni dosyayı açıp anlamadığı kayıtları yok saymasın diye denetlenir.
-pub const SEMA_SURUM: i64 = 1;
+pub const SEMA_SURUM: i64 = 2;
 fn surum_denetle(c: &Connection) -> Sonuc<()> {
     let s: i64 = c
         .query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -424,7 +440,7 @@ fn surum_denetle(c: &Connection) -> Sonuc<()> {
     Ok(())
 }
 
-const SEMA: &str = "
+pub const SEMA: &str = "
 CREATE TABLE IF NOT EXISTS ayar(anahtar TEXT PRIMARY KEY, deger TEXT);
 CREATE TABLE IF NOT EXISTS firma(id INTEGER PRIMARY KEY CHECK(id=1), unvan TEXT, vkn TEXT, vd TEXT, adres TEXT, tel TEXT, eposta TEXT, iban TEXT, logo TEXT);
 CREATE TABLE IF NOT EXISTS cari(id INTEGER PRIMARY KEY, kod TEXT, unvan TEXT NOT NULL, tip TEXT, vkn TEXT, vd TEXT, adres TEXT, tel TEXT, eposta TEXT, vade_gun INTEGER DEFAULT 0, risk REAL DEFAULT 0);
@@ -441,12 +457,28 @@ CREATE TABLE IF NOT EXISTS personel(id INTEGER PRIMARY KEY, ad TEXT NOT NULL, go
 CREATE TABLE IF NOT EXISTS personel_hareket(id INTEGER PRIMARY KEY, personel_id INTEGER NOT NULL REFERENCES personel(id), tur TEXT NOT NULL, tarih TEXT NOT NULL, donem TEXT, tutar REAL, hesap_id INTEGER REFERENCES hesap(id), aciklama TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS personel_maas_tek ON personel_hareket(personel_id, donem) WHERE tur = 'Maaş';
 CREATE INDEX IF NOT EXISTS satir_fatura ON satir(fatura_id);
+CREATE TABLE IF NOT EXISTS kullanici(id INTEGER PRIMARY KEY, ad TEXT NOT NULL UNIQUE COLLATE NOCASE, rol TEXT NOT NULL, aktif INTEGER NOT NULL DEFAULT 1, parola_degismeli INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS islem_kaydi(id INTEGER PRIMARY KEY, zaman TEXT NOT NULL, kullanici TEXT NOT NULL, islem TEXT NOT NULL, tablo TEXT, kayit_id INTEGER, ozet TEXT);
 ";
 
 pub struct Db {
     pub c: Connection,
     /// Asıl dosya açılamadığı için boş ve salt okunur bir bellek veritabanı kullanılıyor.
     pub gecici: bool,
+    /// Programı kullanan kişi. None: tek kişilik kullanım (kullanıcı tanımlı değil).
+    pub oturum: Option<Oturum>,
+}
+
+/// Kimin ne zaman ne yaptığı. Asıl yazmayla aynı transaction'da kaydedilir; programda değiştirilemez.
+#[derive(Clone, Default, Debug)]
+pub struct IslemKaydi {
+    /// "YYYY-AA-GG SS:DD:sn"
+    pub zaman: String,
+    pub kullanici: String,
+    pub islem: String,
+    pub tablo: String,
+    pub kayit_id: i64,
+    pub ozet: String,
 }
 
 impl Db {
@@ -476,7 +508,11 @@ impl Db {
             )
             .map_err(h)?;
         }
-        Ok(Db { c, gecici: false })
+        Ok(Db {
+            c,
+            gecici: false,
+            oturum: None,
+        })
     }
     /// Asıl dosya açılamadığında ekranların çizilebilmesi için boş veritabanı. Yazma kapalıdır;
     /// yoksa girilen kayıtlar program kapanınca kaybolurdu.
@@ -684,16 +720,7 @@ impl Db {
                 aciklama: s(r, 7)
             })
         );
-        let ayarlar: std::collections::HashMap<String, String> = liste!(
-            "SELECT anahtar, deger FROM ayar",
-            |r| Ok((s(r, 0), s(r, 1)))
-        )
-        .into_iter()
-        .collect();
-        let ayar = Ayar {
-            vade_takibi: ayarlar.get("vade_takibi").is_none_or(|d| d != "0"),
-            koyu_tema: ayarlar.get("koyu_tema").is_some_and(|d| d == "1"),
-        };
+        let ayar = self.ayar_oku()?;
         Ok(Veri {
             firma,
             ayar,
@@ -710,6 +737,133 @@ impl Db {
         })
     }
 
+    /// İşi tek transaction'da yapar; hata olursa hepsi geri alınır. Zaten bir transaction
+    /// içindeyse ona katılır.
+    pub fn islemde<T>(&self, f: impl FnOnce() -> Sonuc<T>) -> Sonuc<T> {
+        if !self.c.is_autocommit() {
+            return f();
+        }
+        // Bırakılan (commit edilmeyen) işlem geri alınır.
+        let tx = self.c.unchecked_transaction().map_err(h)?;
+        let r = f()?;
+        tx.commit().map_err(h)?;
+        Ok(r)
+    }
+    /// Kayıt satırı olmayan olaylar (giriş, yedek, kullanıcı işlemleri). Oturum yoksa yazılmaz.
+    pub fn olay(&self, islem: &str, ozet: &str) -> Sonuc<()> {
+        self.kayda_gec(islem, "", 0, ozet)
+    }
+    fn kayda_gec(&self, islem: &str, tablo: &str, id: i64, ozet: &str) -> Sonuc<()> {
+        let Some(o) = &self.oturum else { return Ok(()) };
+        self.c
+            .execute(
+                "INSERT INTO islem_kaydi(zaman, kullanici, islem, tablo, kayit_id, ozet) VALUES(?,?,?,?,?,?)",
+                params![zaman(), o.ad, islem, tablo, id, ozet],
+            )
+            .map(|_| ())
+            .map_err(|e| format!("İşlem kaydı yazılamadığı için işlem yapılmadı: {}", h(e)))
+    }
+    /// Yeniden eskiye; boş tarih sınırsızdır, `bit` günü dahildir.
+    pub fn islem_kayitlari(&self, bas: &str, bit: &str) -> Sonuc<Vec<IslemKaydi>> {
+        self.izin(Yetki::KayitGor)?;
+        let mut st = self
+            .c
+            .prepare(
+                "SELECT zaman, kullanici, islem, tablo, kayit_id, ozet FROM islem_kaydi
+                 WHERE (?1 = '' OR substr(zaman, 1, 10) >= ?1) AND (?2 = '' OR substr(zaman, 1, 10) <= ?2)
+                 ORDER BY id DESC",
+            )
+            .map_err(h)?;
+        let v = st
+            .query_map([bas, bit], |r| {
+                Ok(IslemKaydi {
+                    zaman: r.get(0)?,
+                    kullanici: r.get(1)?,
+                    islem: r.get(2)?,
+                    tablo: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                    kayit_id: r.get::<_, Option<i64>>(4)?.unwrap_or_default(),
+                    ozet: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                })
+            })
+            .map_err(h)?
+            .collect::<Result<_, _>>()
+            .map_err(h)?;
+        Ok(v)
+    }
+    /// İşlem kaydında görünen kısa anlatım: belge veya ad, taraf ve tutar.
+    fn ozetle(&self, tablo: &str, id: i64) -> Sonuc<String> {
+        // Sütunlar: tür, belge/ad, taraf, tutar, miktar
+        let sql = match tablo {
+            "fatura" => {
+                "SELECT f.tur, f.no, ifnull(c.unvan, 'Peşin'), (SELECT sum(miktar * fiyat * (1 - isk / 100.0) * (1 + kdv / 100.0)) FROM satir WHERE fatura_id = f.id), NULL
+                 FROM fatura f LEFT JOIN cari c ON c.id = f.cari_id WHERE f.id = ?"
+            }
+            "cari" => "SELECT '', kod, unvan, NULL, NULL FROM cari WHERE id = ?",
+            "urun" => {
+                "SELECT '', kod, ad, NULL, NULL FROM urun WHERE id = ?"
+            }
+            "hesap" => "SELECT tur, ad, '', NULL, NULL FROM hesap WHERE id = ?",
+            "fin" => {
+                "SELECT f.tur, x.ad, ifnull(c.unvan, y.ad), f.tutar, NULL FROM fin f LEFT JOIN hesap x ON x.id = f.hesap_id
+                 LEFT JOIN hesap y ON y.id = f.hedef_id LEFT JOIN cari c ON c.id = f.cari_id WHERE f.id = ?"
+            }
+            "gider" => "SELECT kategori, aciklama, '', tutar, NULL FROM gider WHERE id = ?",
+            "duzelt" => {
+                "SELECT '', u.ad, d.aciklama, NULL, d.miktar FROM duzelt d LEFT JOIN urun u ON u.id = d.urun_id WHERE d.id = ?"
+            }
+            "evrak" => {
+                "SELECT e.tur || ' ' || ifnull(e.no, ''), ifnull(c.unvan, ''), e.durum, e.tutar, NULL FROM evrak e LEFT JOIN cari c ON c.id = e.cari_id WHERE e.id = ?"
+            }
+            "personel" => "SELECT '', ad, gorev, NULL, NULL FROM personel WHERE id = ?",
+            "personel_hareket" => {
+                "SELECT x.tur, p.ad, x.donem, x.tutar, NULL FROM personel_hareket x LEFT JOIN personel p ON p.id = x.personel_id WHERE x.id = ?"
+            }
+            _ => return Ok(String::new()),
+        };
+        let r = self
+            .c
+            .query_row(sql, [id], |r| {
+                Ok((
+                    [0, 1, 2].map(|i| {
+                        r.get::<_, Option<String>>(i)
+                            .ok()
+                            .flatten()
+                            .unwrap_or_default()
+                    }),
+                    r.get::<_, Option<f64>>(3)?,
+                    r.get::<_, Option<f64>>(4)?,
+                ))
+            })
+            .optional()
+            .map_err(h)?;
+        let Some((mut m, tutar, mik)) = r else {
+            return Ok(String::new());
+        };
+        if tablo == "fatura" {
+            m[0] = Tur::coz(&m[0]).kisa().into();
+        }
+        let mut m: Vec<String> = m.into_iter().filter(|x| !x.trim().is_empty()).collect();
+        m.extend(mik.map(miktar));
+        m.extend(tutar.map(|t| format!("{} TL", para(t))));
+        Ok(m.join(" · "))
+    }
+    /// Yazma ile işlem kaydını birlikte yapar. `id` 0 ise yeni kayıttır.
+    fn yaz(&self, tablo: &str, id: i64, f: impl FnOnce() -> Sonuc<i64>) -> Sonuc<i64> {
+        self.islemde(|| {
+            if self.oturum.is_none() {
+                return f();
+            }
+            let eski = self.ozetle(tablo, id)?;
+            let yeni_id = f()?;
+            let mut ozet = self.ozetle(tablo, yeni_id)?;
+            if id != 0 && !eski.is_empty() && eski != ozet {
+                ozet = format!("{ozet} (önceki: {eski})");
+            }
+            let islem = if id == 0 { "Eklendi" } else { "Değiştirildi" };
+            self.kayda_gec(islem, tablo, yeni_id, &ozet)?;
+            Ok(yeni_id)
+        })
+    }
     /// id == 0 ise ekler, değilse günceller. Yeni id'yi döndürür.
     fn kaydet(
         &self,
@@ -718,56 +872,121 @@ impl Db {
         alanlar: &[&str],
         degerler: &[&dyn rusqlite::ToSql],
     ) -> Sonuc<i64> {
-        if id == 0 {
-            let sql = format!(
-                "INSERT INTO {tablo}({}) VALUES({})",
-                alanlar.join(","),
-                vec!["?"; alanlar.len()].join(",")
-            );
-            self.c.execute(&sql, degerler).map_err(h)?;
-            Ok(self.c.last_insert_rowid())
-        } else {
-            let sql = format!(
-                "UPDATE {tablo} SET {} WHERE id={id}",
-                alanlar
-                    .iter()
-                    .map(|a| format!("{a}=?"))
-                    .collect::<Vec<_>>()
-                    .join(",")
-            );
-            self.c.execute(&sql, degerler).map_err(h)?;
-            Ok(id)
-        }
+        self.yaz(tablo, id, || {
+            if id == 0 {
+                let sql = format!(
+                    "INSERT INTO {tablo}({}) VALUES({})",
+                    alanlar.join(","),
+                    vec!["?"; alanlar.len()].join(",")
+                );
+                self.c.execute(&sql, degerler).map_err(h)?;
+                Ok(self.c.last_insert_rowid())
+            } else {
+                let sql = format!(
+                    "UPDATE {tablo} SET {} WHERE id={id}",
+                    alanlar
+                        .iter()
+                        .map(|a| format!("{a}=?"))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                );
+                self.c.execute(&sql, degerler).map_err(h)?;
+                Ok(id)
+            }
+        })
+    }
+    /// Değiştirilecek satırın veritabanındaki türü; tür değiştirerek yetki aşılamasın diye bakılır.
+    fn eski_tur(&self, tablo: &str, id: i64) -> Sonuc<Option<String>> {
+        self.c
+            .query_row(&format!("SELECT tur FROM {tablo} WHERE id=?"), [id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(h)
     }
     pub fn sil(&self, tablo: &str, id: i64) -> Sonuc<()> {
-        self.c
-            .execute(&format!("DELETE FROM {tablo} WHERE id=?"), [id])
-            .map(|_| ())
-            .map_err(|e| {
-                if e.to_string().contains("FOREIGN KEY") {
-                    "Bu kayda bağlı işlemler var; önce onları silin.".into()
-                } else {
-                    h(e)
-                }
-            })
+        self.izin(Yetki::Sil)?;
+        if ["kullanici", "islem_kaydi", "firma", "ayar"].contains(&tablo) {
+            return Err("Bu kayıt silinemez.".into());
+        }
+        self.islemde(|| {
+            let ozet = self.ozetle(tablo, id)?;
+            self.c
+                .execute(&format!("DELETE FROM {tablo} WHERE id=?"), [id])
+                .map_err(|e| {
+                    if e.to_string().contains("FOREIGN KEY") {
+                        "Bu kayda bağlı işlemler var; önce onları silin.".into()
+                    } else {
+                        h(e)
+                    }
+                })?;
+            self.kayda_gec("Silindi", tablo, id, &ozet)
+        })
     }
 
+    /// Tema herkese açıktır ve kayda geçmez; diğer ayarlar yetki ister.
     pub fn ayar(&self, a: &Ayar) -> Sonuc<()> {
-        for (anahtar, acik) in [("vade_takibi", a.vade_takibi), ("koyu_tema", a.koyu_tema)] {
-            self.c
-                .execute(
-                    "INSERT INTO ayar(anahtar, deger) VALUES(?, ?) ON CONFLICT(anahtar) DO UPDATE SET deger = excluded.deger",
-                    [anahtar, if acik { "1" } else { "0" }],
-                )
-                .map_err(h)?;
-        }
-        Ok(())
+        self.islemde(|| {
+            let eski = self.ayar_oku()?;
+            let genel = |a: &Ayar| (a.vade_takibi, a.kilit_dk);
+            if genel(&eski) != genel(a) {
+                self.izin(Yetki::AyarYaz)?;
+                let ozet = format!(
+                    "Vade takibi: {}, kendiliğinden kilit: {}",
+                    if a.vade_takibi { "açık" } else { "kapalı" },
+                    if a.kilit_dk == 0 {
+                        "kapalı".into()
+                    } else {
+                        format!("{} dk", a.kilit_dk)
+                    }
+                );
+                self.kayda_gec("Değiştirildi", "ayar", 0, &ozet)?;
+            }
+            let mantik = |b: bool| if b { "1" } else { "0" }.to_string();
+            for (anahtar, deger) in [
+                ("vade_takibi", mantik(a.vade_takibi)),
+                ("koyu_tema", mantik(a.koyu_tema)),
+                ("kilit_dk", a.kilit_dk.to_string()),
+            ] {
+                self.c
+                    .execute(
+                        "INSERT INTO ayar(anahtar, deger) VALUES(?, ?) ON CONFLICT(anahtar) DO UPDATE SET deger = excluded.deger",
+                        [anahtar, &deger],
+                    )
+                    .map_err(h)?;
+            }
+            Ok(())
+        })
+    }
+    fn ayar_oku(&self) -> Sonuc<Ayar> {
+        let mut st = self
+            .c
+            .prepare("SELECT anahtar, ifnull(deger, '') FROM ayar")
+            .map_err(h)?;
+        let m: std::collections::HashMap<String, String> = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(h)?
+            .collect::<Result<_, _>>()
+            .map_err(h)?;
+        Ok(Ayar {
+            vade_takibi: m.get("vade_takibi").is_none_or(|d| d != "0"),
+            koyu_tema: m.get("koyu_tema").is_some_and(|d| d == "1"),
+            kilit_dk: m
+                .get("kilit_dk")
+                .and_then(|d| d.parse().ok())
+                .unwrap_or(Ayar::default().kilit_dk),
+        })
     }
     pub fn firma(&self, f: &Firma) -> Sonuc<()> {
-        self.c.execute("UPDATE firma SET unvan=?, vkn=?, vd=?, adres=?, tel=?, eposta=?, iban=?, logo=? WHERE id=1",
-            params![f.unvan, f.vkn, f.vd, f.adres, f.tel, f.eposta, f.iban, f.logo]).map(|_| ()).map_err(h)
+        self.izin(Yetki::FirmaYaz)?;
+        self.yaz("firma", 1, || {
+            self.c.execute("UPDATE firma SET unvan=?, vkn=?, vd=?, adres=?, tel=?, eposta=?, iban=?, logo=? WHERE id=1",
+                params![f.unvan, f.vkn, f.vd, f.adres, f.tel, f.eposta, f.iban, f.logo]).map(|_| 1).map_err(h)
+        })
+        .map(|_| ())
     }
     pub fn cari(&self, x: &Cari) -> Sonuc<i64> {
+        self.izin(Yetki::CariYaz)?;
         self.kaydet(
             x.id,
             "cari",
@@ -780,6 +999,7 @@ impl Db {
         )
     }
     pub fn urun(&self, x: &Urun) -> Sonuc<i64> {
+        self.izin(Yetki::StokYaz)?;
         self.kaydet(
             x.id,
             "urun",
@@ -792,6 +1012,7 @@ impl Db {
         )
     }
     pub fn hesap(&self, x: &Hesap) -> Sonuc<i64> {
+        self.izin(Yetki::FinansYaz)?;
         self.kaydet(
             x.id,
             "hesap",
@@ -800,6 +1021,16 @@ impl Db {
         )
     }
     pub fn fin(&self, x: &Fin) -> Sonuc<i64> {
+        for tur in [Some(x.tur.clone()), self.eski_tur("fin", x.id)?]
+            .into_iter()
+            .flatten()
+        {
+            self.izin(if tur == "Tahsilat" {
+                Yetki::TahsilatYaz
+            } else {
+                Yetki::FinansYaz
+            })?;
+        }
         self.kaydet(
             x.id,
             "fin",
@@ -812,6 +1043,7 @@ impl Db {
         )
     }
     pub fn gider(&self, x: &Gider) -> Sonuc<i64> {
+        self.izin(Yetki::GiderYaz)?;
         self.kaydet(
             x.id,
             "gider",
@@ -820,6 +1052,7 @@ impl Db {
         )
     }
     pub fn evrak(&self, x: &Evrak) -> Sonuc<i64> {
+        self.izin(Yetki::EvrakYaz)?;
         self.kaydet(
             x.id,
             "evrak",
@@ -858,6 +1091,7 @@ impl Db {
         )
     }
     pub fn personel(&self, x: &Personel) -> Sonuc<i64> {
+        self.izin(Yetki::PersonelYaz)?;
         self.kaydet(
             x.id,
             "personel",
@@ -870,6 +1104,7 @@ impl Db {
         )
     }
     pub fn personel_hareket(&self, x: &PersonelHareket) -> Sonuc<i64> {
+        self.izin(Yetki::PersonelYaz)?;
         self.kaydet(
             x.id,
             "personel_hareket",
@@ -902,15 +1137,15 @@ impl Db {
     }
     /// Birden çok personelin maaşını tek işlemde yazar: biri yazılamazsa hiçbiri yazılmaz.
     pub fn maaslari_yaz(&mut self, l: &[PersonelHareket]) -> Sonuc<usize> {
-        // Bırakılan (commit edilmeyen) işlem geri alınır.
-        let tx = self.c.unchecked_transaction().map_err(h)?;
-        for x in l {
-            self.personel_hareket(x)?;
-        }
-        tx.commit().map_err(h)?;
-        Ok(l.len())
+        self.islemde(|| {
+            for x in l {
+                self.personel_hareket(x)?;
+            }
+            Ok(l.len())
+        })
     }
     pub fn duzelt(&self, x: &Duzelt) -> Sonuc<i64> {
+        self.izin(Yetki::StokYaz)?;
         self.kaydet(
             x.id,
             "duzelt",
@@ -920,24 +1155,29 @@ impl Db {
     }
     /// Fatura başlığı ve satırları tek işlemde (transaction) yazılır.
     pub fn fatura(&mut self, f: &Fatura) -> Sonuc<i64> {
-        let tx = self.c.transaction().map_err(h)?;
-        let id = if f.id == 0 {
-            tx.execute("INSERT INTO fatura(no, tur, cari_id, tarih, vade, aciklama, hesap_id) VALUES(?,?,?,?,?,?,?)",
-                params![f.no, f.tur.kod(), f.cari_id, f.tarih, f.vade, f.aciklama, f.hesap_id]).map_err(h)?;
-            tx.last_insert_rowid()
-        } else {
-            tx.execute("UPDATE fatura SET no=?, tur=?, cari_id=?, tarih=?, vade=?, aciklama=?, hesap_id=? WHERE id=?",
-                params![f.no, f.tur.kod(), f.cari_id, f.tarih, f.vade, f.aciklama, f.hesap_id, f.id]).map_err(h)?;
-            tx.execute("DELETE FROM satir WHERE fatura_id=?", [f.id])
-                .map_err(h)?;
-            f.id
-        };
-        for (i, s) in f.satirlar.iter().enumerate() {
-            tx.execute("INSERT INTO satir(fatura_id, sira, urun_id, miktar, fiyat, isk, kdv) VALUES(?,?,?,?,?,?,?)",
-                params![id, i as i64, s.urun_id, s.miktar, s.fiyat, s.isk, s.kdv]).map_err(h)?;
+        let eski = self.eski_tur("fatura", f.id)?.map(|t| Tur::coz(&t));
+        for tur in [Some(f.tur), eski].into_iter().flatten() {
+            self.izin(tur.yetki())?;
         }
-        tx.commit().map_err(h)?;
-        Ok(id)
+        self.yaz("fatura", f.id, || {
+            let c = &self.c;
+            let id = if f.id == 0 {
+                c.execute("INSERT INTO fatura(no, tur, cari_id, tarih, vade, aciklama, hesap_id) VALUES(?,?,?,?,?,?,?)",
+                    params![f.no, f.tur.kod(), f.cari_id, f.tarih, f.vade, f.aciklama, f.hesap_id]).map_err(h)?;
+                c.last_insert_rowid()
+            } else {
+                c.execute("UPDATE fatura SET no=?, tur=?, cari_id=?, tarih=?, vade=?, aciklama=?, hesap_id=? WHERE id=?",
+                    params![f.no, f.tur.kod(), f.cari_id, f.tarih, f.vade, f.aciklama, f.hesap_id, f.id]).map_err(h)?;
+                c.execute("DELETE FROM satir WHERE fatura_id=?", [f.id])
+                    .map_err(h)?;
+                f.id
+            };
+            for (i, s) in f.satirlar.iter().enumerate() {
+                c.execute("INSERT INTO satir(fatura_id, sira, urun_id, miktar, fiyat, isk, kdv) VALUES(?,?,?,?,?,?,?)",
+                    params![id, i as i64, s.urun_id, s.miktar, s.fiyat, s.isk, s.kdv]).map_err(h)?;
+            }
+            Ok(id)
+        })
     }
     /// Veritabanının tutarlı bir kopyasını alır (açıkken de güvenli).
     /// Geri yüklenecek dosyayı salt okunur açıp denetler: bozuk olmamalı ve Masat'ın oluşturmadığı
@@ -980,6 +1220,7 @@ impl Db {
     }
 
     pub fn yedekle(&self, hedef: &Path) -> Sonuc<()> {
+        self.izin(Yetki::YedekAl)?;
         if self.gecici {
             return Err("Veritabanı açılamadığı için yedek alınamaz.".into());
         }
@@ -993,7 +1234,6 @@ impl Db {
     /// Örnek veri modu (yalnız geliştirme sürümü) boş veritabanını doldurmadan önce bakar.
     #[cfg(debug_assertions)]
     pub fn bos_mu(&self) -> bool {
-        use rusqlite::OptionalExtension;
         self.c
             .query_row(
                 "SELECT (SELECT COUNT(*) FROM urun) + (SELECT COUNT(*) FROM cari)",

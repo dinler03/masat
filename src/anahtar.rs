@@ -232,6 +232,14 @@ impl AnahtarDosyasi {
         if parola.chars().count() < PAROLA_EN_AZ {
             return Err(format!("Parola en az {PAROLA_EN_AZ} karakter olmalı."));
         }
+        // Biri kurtarma kodunun yeridir; sınırı aşan dosya bir daha okunamazdı.
+        let digerleri = self.kullanicilar().iter().filter(|k| k.0 != kimlik).count();
+        if digerleri + 1 >= EN_COK_YUVA {
+            return Err(format!(
+                "En çok {} etkin kullanıcı olabilir.",
+                EN_COK_YUVA - 1
+            ));
+        }
         self.koy(Yuva::sar(YuvaTuru::Parola, kimlik, ad, parola, k, kdf)?);
         Ok(())
     }
@@ -269,6 +277,19 @@ impl AnahtarDosyasi {
     pub fn sil(&mut self, kimlik: i64) {
         self.yuvalar
             .retain(|y| y.tur != YuvaTuru::Parola || y.kimlik != kimlik);
+    }
+    /// Diğer bütün kullanıcıların yuvalarını siler; kurtarma kodu kalır.
+    pub fn yalniz(&mut self, kimlik: i64) {
+        self.yuvalar
+            .retain(|y| y.tur != YuvaTuru::Parola || y.kimlik == kimlik);
+    }
+    /// Yuvada görünen adı değiştirir; parola aynı kalır.
+    pub fn ad_yaz(&mut self, kimlik: i64, ad: &str) {
+        for y in &mut self.yuvalar {
+            if y.tur == YuvaTuru::Parola && y.kimlik == kimlik {
+                y.ad = ad.into();
+            }
+        }
     }
     pub fn kullanicilar(&self) -> Vec<(i64, String)> {
         self.yuvalar

@@ -13,6 +13,7 @@ mod rapor;
 #[cfg(test)]
 mod testler;
 mod util;
+mod yetki;
 
 use db::*;
 use eframe::egui::{self, Color32, RichText};

@@ -504,6 +504,7 @@ fn tema_ayari() {
     d.ayar(&Ayar {
         koyu_tema: true,
         vade_takibi: false,
+        ..Default::default()
     })
     .unwrap();
     let a = d.yukle().unwrap().ayar;
@@ -2530,4 +2531,517 @@ fn acilis_birlesimleri() {
     }
     assert!(hatalar.is_empty(), "{}: {hatalar:#?}", hatalar.len());
     let _ = std::fs::remove_dir_all(&d);
+}
+
+// --- Kullanıcılar, yetkiler ve işlem kaydı ---
+use crate::yetki::{self, Kullanici, Oturum, Rol, Yetki, yapabilir};
+
+fn kisi(ad: &str, rol: Rol) -> Kullanici {
+    Kullanici {
+        ad: ad.into(),
+        rol,
+        aktif: true,
+        ..Default::default()
+    }
+}
+fn oturumlu(d: &mut Db, rol: Rol) {
+    d.oturum = Some(Oturum {
+        kullanici_id: 9,
+        ad: "Deneme".into(),
+        rol,
+    });
+}
+/// Şifreli dosya, anahtarları ve ilk yöneticisi (kimlik 1, parola "parola 123").
+fn coklu(ad: &str) -> (std::path::PathBuf, Db, AnahtarDosyasi, VeriAnahtari) {
+    let yol = gecici_dizin(ad).join("masat.db");
+    let (mut a, k) = anahtarli();
+    a.kurtarma_yaz(&k, HIZLI).unwrap();
+    let mut db = kasa_dosya::sifrele(dosyada(&yol), &yol, &a, &k)
+        .map_err(|e| e.1)
+        .unwrap();
+    yetki::coklu_ac(&mut db, &mut a, &yol, "Patron").unwrap();
+    (yol, db, a, k)
+}
+fn sil_dizin(yol: &std::path::Path) {
+    let _ = std::fs::remove_dir_all(yol.parent().unwrap());
+}
+
+#[test]
+fn yetki_tablosu() {
+    use Yetki::*;
+    // [Yönetici, Muhasebe, Satış]
+    let t = [
+        (SatisYaz, [true, true, true]),
+        (CariYaz, [true, true, true]),
+        (TahsilatYaz, [true, true, true]),
+        (AlisYaz, [true, true, false]),
+        (FinansYaz, [true, true, false]),
+        (EvrakYaz, [true, true, false]),
+        (GiderYaz, [true, true, false]),
+        (PersonelYaz, [true, true, false]),
+        (StokYaz, [true, true, false]),
+        (Sil, [true, true, false]),
+        (MaliyetGor, [true, true, false]),
+        (KasaGor, [true, true, false]),
+        (RaporGor, [true, true, false]),
+        (FirmaYaz, [true, true, false]),
+        (AyarYaz, [true, true, false]),
+        (YedekAl, [true, true, false]),
+        (GeriYukle, [true, false, false]),
+        (KullaniciYonet, [true, false, false]),
+        (KayitGor, [true, false, false]),
+        (SifreYonet, [true, false, false]),
+    ];
+    for (y, beklenen) in t {
+        let r = [Rol::Yonetici, Rol::Muhasebe, Rol::Satis].map(|r| yapabilir(r, y));
+        assert_eq!(r, beklenen, "{y:?}");
+    }
+    for r in Rol::HEPSI {
+        assert_eq!(Rol::coz(r.kod()), r);
+    }
+    assert_eq!(Rol::coz("bilinmeyen"), Rol::Satis);
+}
+#[test]
+fn son_yonetici_kalir() {
+    let (yol, mut db, mut a, k) = coklu("sonyon");
+    let patron = db.kullanicilar().unwrap()[0].clone();
+    assert_eq!((patron.id, patron.rol), (1, Rol::Yonetici));
+    let dusuk = Kullanici {
+        rol: Rol::Satis,
+        ..patron.clone()
+    };
+    let e = yetki::kullanici_yaz(&db, &mut a, &yol, &dusuk, None, &k, HIZLI).unwrap_err();
+    assert!(e.contains("yönetici"), "{e}");
+    assert!(yetki::kullanici_pasif(&db, &mut a, &yol, 1).is_err());
+    assert!(a.parola_ac(1, "parola 123").is_some());
+    assert_eq!(db.kullanicilar().unwrap()[0].rol, Rol::Yonetici);
+    // İkinci yönetici varken ilki satışa düşebilir; oturumun rolü de düşer.
+    let ali = kisi("Ali", Rol::Yonetici);
+    yetki::kullanici_yaz(&db, &mut a, &yol, &ali, Some("ali parola"), &k, HIZLI).unwrap();
+    yetki::kullanici_yaz(&db, &mut a, &yol, &dusuk, None, &k, HIZLI).unwrap();
+    db.oturum_yenile().unwrap();
+    assert_eq!(db.oturum.as_ref().unwrap().rol, Rol::Satis);
+    assert!(db.izin(Yetki::KullaniciYonet).is_err());
+    sil_dizin(&yol);
+}
+#[test]
+fn kullanici_ekleme_yarim_kalmaz() {
+    let (yol, db, mut a, k) = coklu("yarim");
+    let yok = yol.with_file_name("olmayan").join("masat.db");
+    let ayse = kisi("Ayşe", Rol::Satis);
+    let p = Some("ayşe parola");
+    assert!(yetki::kullanici_yaz(&db, &mut a, &yok, &ayse, p, &k, HIZLI).is_err());
+    // Kısa parola da, parolasız yeni kullanıcı da iz bırakmaz.
+    assert!(yetki::kullanici_yaz(&db, &mut a, &yol, &ayse, Some("kısa"), &k, HIZLI).is_err());
+    assert!(yetki::kullanici_yaz(&db, &mut a, &yol, &ayse, None, &k, HIZLI).is_err());
+    assert_eq!(db.kullanicilar().unwrap().len(), 1);
+    assert_eq!(a.kullanicilar().len(), 1);
+    assert_eq!(
+        AnahtarDosyasi::oku(&kasa_dosya::anahtar_yolu(&yol))
+            .unwrap()
+            .kullanicilar()
+            .len(),
+        1
+    );
+    // Yuva sınırı aşılınca okunamayan bir anahtar dosyası yazılmaz.
+    for i in 2..=31 {
+        let x = kisi(&format!("K{i}"), Rol::Satis);
+        yetki::kullanici_yaz(&db, &mut a, &yol, &x, p, &k, HIZLI).unwrap();
+    }
+    let e = yetki::kullanici_yaz(&db, &mut a, &yol, &ayse, p, &k, HIZLI).unwrap_err();
+    assert!(e.contains("31"), "{e}");
+    assert!(AnahtarDosyasi::oku(&kasa_dosya::anahtar_yolu(&yol)).is_ok());
+    sil_dizin(&yol);
+}
+#[test]
+fn pasif_kullanici_giremez() {
+    let (yol, mut db, mut a, k) = coklu("pasif");
+    let id = yetki::kullanici_yaz(
+        &db,
+        &mut a,
+        &yol,
+        &Kullanici {
+            parola_degismeli: true,
+            ..kisi("Ayşe", Rol::Satis)
+        },
+        Some("ayşe parola"),
+        &k,
+        HIZLI,
+    )
+    .unwrap();
+    let mut baska = Db::ac(&yol, Some(&k)).unwrap();
+    assert!(baska.giris(id).unwrap(), "yeni parola sorulmalı");
+    assert_eq!(baska.oturum.as_ref().unwrap().rol, Rol::Satis);
+    // Kendi parolasını koyunca bir daha sorulmaz.
+    yetki::parola_yenile(&baska, &mut a, &yol, id, "Ayşe", "yeni ayşe 1", &k, HIZLI).unwrap();
+    assert!(!baska.giris(id).unwrap());
+    assert!(a.parola_ac(id, "ayşe parola").is_none());
+
+    let once = a.clone();
+    yetki::kullanici_pasif(&db, &mut a, &yol, id).unwrap();
+    assert!(a.parola_ac(id, "yeni ayşe 1").is_none());
+    assert!(
+        yetki::kullanici_pasif(&db, &mut a, &yol, 1).is_err(),
+        "kendisi"
+    );
+    // Eski anahtar dosyası geri konsa bile pasif kullanıcı giremez.
+    assert!(once.parola_ac(id, "yeni ayşe 1").is_some());
+    baska.oturum = None;
+    assert!(baska.giris(id).unwrap_err().contains("etkin değil"));
+    assert!(baska.oturum.is_none());
+    assert!(baska.giris(77).is_err());
+    // Oturumsuz bağlantı, kullanıcı varken hiçbir şey yazamaz.
+    assert!(baska.cari(&Cari::default()).is_err());
+    db.giris(1).unwrap();
+    // Yeniden etkinleştirmek yeni parola ister.
+    let mut ayse = db.kullanicilar().unwrap().pop().unwrap();
+    assert!(!ayse.aktif);
+    ayse.aktif = true;
+    assert!(yetki::kullanici_yaz(&db, &mut a, &yol, &ayse, None, &k, HIZLI).is_err());
+    yetki::kullanici_yaz(&db, &mut a, &yol, &ayse, Some("üçüncü parola"), &k, HIZLI).unwrap();
+    baska.giris(id).unwrap();
+    sil_dizin(&yol);
+}
+#[test]
+fn ayni_ad_reddedilir() {
+    let (yol, db, mut a, k) = coklu("ayniad");
+    let p = Some("uzun parola");
+    let mut ekle =
+        |ad: &str| yetki::kullanici_yaz(&db, &mut a, &yol, &kisi(ad, Rol::Satis), p, &k, HIZLI);
+    ekle("Şükrü Işık").unwrap();
+    for ad in ["şükrü ışık", " ŞÜKRÜ IŞIK ", "patron", "", "  "] {
+        assert!(ekle(ad).is_err(), "{ad}");
+    }
+    // Ad değişince giriş ekranındaki ad da değişir, parola aynı kalır.
+    let mut u = db.kullanicilar().unwrap().pop().unwrap();
+    u.ad = "Şükrü".into();
+    yetki::kullanici_yaz(&db, &mut a, &yol, &u, None, &k, HIZLI).unwrap();
+    assert!(a.kullanicilar().contains(&(u.id, "Şükrü".into())));
+    assert!(a.parola_ac(u.id, "uzun parola").is_some());
+    sil_dizin(&yol);
+}
+
+/// Her tabloyla ilgili satır sayısı ve içerik özeti.
+fn tablolar(d: &Db) -> String {
+    let v = d.yukle().unwrap();
+    format!(
+        "{:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+        v.firma,
+        v.cariler,
+        v.urunler,
+        v.faturalar,
+        v.hesaplar,
+        v.finler,
+        v.giderler,
+        v.duzeltler,
+        v.evraklar,
+        v.personeller,
+        v.personel_hareketleri
+    )
+}
+#[test]
+fn satis_rolu_yazma() {
+    let (mut d, u, m, t, kasa) = kur();
+    let p = d
+        .personel(&Personel {
+            ad: "Usta".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    oturumlu(&mut d, Rol::Satis);
+    let fat = |tur: Tur, no: &str| Fatura {
+        no: no.into(),
+        tur,
+        cari_id: Some(m),
+        tarih: "2026-02-01".into(),
+        satirlar: vec![satir(u, 1.0, 500.0, 1.0)],
+        ..Default::default()
+    };
+    let fin = |tur: &str| Fin {
+        tarih: "2026-02-01".into(),
+        tur: tur.into(),
+        hesap_id: kasa,
+        cari_id: Some(m),
+        tutar: 10.0,
+        ..Default::default()
+    };
+    d.fatura(&fat(Tur::Satis, "STF-9")).unwrap();
+    d.fatura(&fat(Tur::SatisIade, "SIF-9")).unwrap();
+    d.cari(&Cari {
+        unvan: "Yeni".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    d.fin(&fin("Tahsilat")).unwrap();
+
+    let once = tablolar(&d);
+    let v = d.yukle().unwrap();
+    let hata = "Bu işlem için yetkiniz yok.";
+    macro_rules! red {
+        ($($x:expr),* $(,)?) => { $(assert_eq!($x.map(|_| ()).unwrap_err(), hata, "{}", stringify!($x));)* };
+    }
+    red![
+        d.fatura(&fat(Tur::Alis, "ALF-9")),
+        d.fatura(&fat(Tur::AlisIade, "AIF-9")),
+        d.fin(&fin("Tediye")),
+        d.fin(&fin("Virman")),
+        d.evrak(&Evrak::default()),
+        d.gider(&Gider {
+            hesap_id: kasa,
+            ..Default::default()
+        }),
+        d.personel(&Personel::default()),
+        d.personel_hareket(&PersonelHareket {
+            personel_id: p,
+            ..Default::default()
+        }),
+        d.maaslari_yaz(&[PersonelHareket {
+            personel_id: p,
+            ..Default::default()
+        }]),
+        d.duzelt(&Duzelt {
+            urun_id: u,
+            ..Default::default()
+        }),
+        d.urun(&Urun::default()),
+        d.hesap(&Hesap::default()),
+        d.firma(&Firma::default()),
+        d.ayar(&Ayar {
+            vade_takibi: false,
+            ..Default::default()
+        }),
+        d.kullanici(&kisi("Ben", Rol::Yonetici)),
+        d.yedekle(std::path::Path::new("/olmaz")),
+        d.islem_kayitlari("", ""),
+        d.sil("fatura", v.faturalar[0].id),
+        d.sil("cari", t),
+    ];
+    assert_eq!(tablolar(&d), once);
+    assert!(d.yukle().unwrap().ayar.vade_takibi);
+    // Tema herkese açıktır.
+    d.ayar(&Ayar {
+        koyu_tema: true,
+        ..Default::default()
+    })
+    .unwrap();
+    assert!(d.yukle().unwrap().ayar.koyu_tema);
+    // Kullanıcılar ve kayıt genel silme yoluyla yöneticiye de kapalıdır.
+    oturumlu(&mut d, Rol::Yonetici);
+    assert!(d.sil("islem_kaydi", 1).is_err());
+    assert!(d.sil("kullanici", 1).is_err());
+}
+#[test]
+fn satis_rolu_tur_degistiremez() {
+    let (mut d, _, m, _, kasa) = kur();
+    let mut odeme = Fin {
+        tarih: "2026-02-01".into(),
+        tur: "Tediye".into(),
+        hesap_id: kasa,
+        cari_id: Some(m),
+        tutar: 10.0,
+        ..Default::default()
+    };
+    odeme.id = d.fin(&odeme).unwrap();
+    let v = d.yukle().unwrap();
+    let alis = v.faturalar.iter().find(|f| f.tur == Tur::Alis).unwrap();
+    let satis = v.faturalar.iter().find(|f| f.tur == Tur::Satis).unwrap();
+    oturumlu(&mut d, Rol::Satis);
+    let once = tablolar(&d);
+    assert!(
+        d.fatura(&Fatura {
+            tur: Tur::Satis,
+            ..alis.clone()
+        })
+        .is_err()
+    );
+    assert!(
+        d.fatura(&Fatura {
+            tur: Tur::Alis,
+            ..satis.clone()
+        })
+        .is_err()
+    );
+    odeme.tur = "Tahsilat".into();
+    assert!(d.fin(&odeme).is_err());
+    assert_eq!(tablolar(&d), once);
+    d.fatura(satis).unwrap();
+}
+#[test]
+fn islem_kaydi_tutulur() {
+    let (mut d, u, m, ..) = kur();
+    oturumlu(&mut d, Rol::Yonetici);
+    assert!(
+        d.islem_kayitlari("", "").unwrap().is_empty(),
+        "oturumsuz işler kayda geçmez"
+    );
+    let mut f = Fatura {
+        no: "STF-0042".into(),
+        tur: Tur::Satis,
+        cari_id: Some(m),
+        tarih: "2026-02-01".into(),
+        satirlar: vec![satir(u, 2.0, 500.0, 0.0)],
+        ..Default::default()
+    };
+    f.id = d.fatura(&f).unwrap();
+    f.satirlar[0].miktar = 3.0;
+    d.fatura(&f).unwrap();
+    d.sil("fatura", f.id).unwrap();
+    // Yeniden eskiye sıralıdır.
+    let k = d.islem_kayitlari("", "").unwrap();
+    let islem: Vec<&str> = k.iter().map(|k| k.islem.as_str()).collect();
+    assert_eq!(islem, ["Silindi", "Değiştirildi", "Eklendi"]);
+    for x in &k {
+        assert_eq!(
+            (x.kullanici.as_str(), x.tablo.as_str()),
+            ("Deneme", "fatura")
+        );
+        assert_eq!(x.kayit_id, f.id);
+        assert!(x.ozet.contains("STF-0042") && x.ozet.contains("Öztürk Kasap"));
+        assert_eq!(x.zaman.len(), 19);
+    }
+    assert!(k[0].ozet.contains("1.500,00 TL"), "{}", k[0].ozet);
+    assert!(k[1].ozet.contains("1.500,00 TL") && k[1].ozet.contains("1.000,00 TL"));
+    // Tarih aralığı, son günün tamamını kapsar.
+    let gun = &k[0].zaman[..10];
+    assert_eq!(d.islem_kayitlari(gun, gun).unwrap().len(), 3);
+    assert!(
+        d.islem_kayitlari("2000-01-01", "2000-01-02")
+            .unwrap()
+            .is_empty()
+    );
+    // Başarısız yazma ve tema kayda geçmez.
+    assert!(d.sil("urun", u).is_err());
+    d.ayar(&Ayar {
+        koyu_tema: true,
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(d.islem_kayitlari("", "").unwrap().len(), 3);
+    d.olay("Deneme olayı", "ayrıntı").unwrap();
+    assert_eq!(d.islem_kayitlari("", "").unwrap()[0].islem, "Deneme olayı");
+}
+#[test]
+fn her_yazma_kayda_gecer() {
+    let (mut d, u, m, _, kasa) = kur();
+    oturumlu(&mut d, Rol::Muhasebe);
+    let t = || "2026-02-01".to_string();
+    d.firma(&Firma::default()).unwrap();
+    d.ayar(&Ayar {
+        vade_takibi: false,
+        ..Default::default()
+    })
+    .unwrap();
+    d.cari(&Cari {
+        unvan: "C".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    d.urun(&Urun {
+        ad: "Kıyma".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    d.hesap(&Hesap {
+        ad: "Banka".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    d.fin(&Fin {
+        tarih: t(),
+        tur: "Tediye".into(),
+        hesap_id: kasa,
+        cari_id: Some(m),
+        tutar: 5.0,
+        ..Default::default()
+    })
+    .unwrap();
+    d.gider(&Gider {
+        tarih: t(),
+        kategori: "Kira".into(),
+        tutar: 7.0,
+        hesap_id: kasa,
+        ..Default::default()
+    })
+    .unwrap();
+    d.duzelt(&Duzelt {
+        urun_id: u,
+        tarih: t(),
+        miktar: -2.5,
+        aciklama: "Fire".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    d.evrak(&Evrak {
+        tur: "Çek".into(),
+        no: "123".into(),
+        cari_id: Some(m),
+        tutar: 9.0,
+        durum: "Portföyde".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    let p = d
+        .personel(&Personel {
+            ad: "Usta".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    d.maaslari_yaz(&[PersonelHareket {
+        personel_id: p,
+        tur: "Maaş".into(),
+        tarih: t(),
+        donem: "2026-02".into(),
+        tutar: 11.0,
+        ..Default::default()
+    }])
+    .unwrap();
+    oturumlu(&mut d, Rol::Yonetici);
+    let k = d.islem_kayitlari("", "").unwrap();
+    let tablo: Vec<&str> = k.iter().rev().map(|k| k.tablo.as_str()).collect();
+    assert_eq!(
+        tablo,
+        [
+            "firma",
+            "ayar",
+            "cari",
+            "urun",
+            "hesap",
+            "fin",
+            "gider",
+            "duzelt",
+            "evrak",
+            "personel",
+            "personel_hareket"
+        ]
+    );
+    assert!(k.iter().all(|k| !k.ozet.is_empty() || k.tablo == "firma"));
+    for (tablo, metin) in [
+        ("fin", "Tediye"),
+        ("gider", "7,00 TL"),
+        ("duzelt", "-2,5"),
+        ("evrak", "123"),
+        ("personel_hareket", "Usta"),
+    ] {
+        let o = &k.iter().find(|k| k.tablo == tablo).unwrap().ozet;
+        assert!(o.contains(metin), "{tablo}: {o}");
+    }
+}
+#[test]
+fn kayit_yazilamazsa_islem_de_olmaz() {
+    let (mut d, u, m, ..) = kur();
+    oturumlu(&mut d, Rol::Yonetici);
+    d.c.execute_batch("DROP TABLE islem_kaydi").unwrap();
+    let once = tablolar(&d);
+    let f = Fatura {
+        no: "STF-0042".into(),
+        cari_id: Some(m),
+        tarih: "2026-02-01".into(),
+        satirlar: vec![satir(u, 2.0, 500.0, 0.0)],
+        ..Default::default()
+    };
+    assert!(d.fatura(&f).is_err());
+    assert!(d.cari(&Cari::default()).is_err());
+    let id = d.yukle().unwrap().faturalar[0].id;
+    assert!(d.sil("fatura", id).is_err());
+    assert_eq!(tablolar(&d), once);
 }
