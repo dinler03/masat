@@ -859,3 +859,129 @@ fn veri_klasoru_kilitlenir() {
     );
     let _ = std::fs::remove_dir_all(&d);
 }
+
+fn personel(d: &Db, ad: &str, maas: f64, giris: &str) -> i64 {
+    d.personel(&Personel {
+        ad: ad.into(),
+        maas,
+        giris: giris.into(),
+        ..Default::default()
+    })
+    .unwrap()
+}
+fn hareket(p: i64, tur: &str, tarih: &str, tutar: f64, hesap: Option<i64>) -> PersonelHareket {
+    PersonelHareket {
+        personel_id: p,
+        tur: tur.into(),
+        tarih: tarih.into(),
+        donem: if tur == "Maaş" {
+            tarih[..7].into()
+        } else {
+            String::new()
+        },
+        tutar,
+        hesap_id: hesap,
+        ..Default::default()
+    }
+}
+
+/// Bir personele aynı ayın maaşı yalnızca bir kez yazılır; avans tekrarlanabilir.
+#[test]
+fn personel_kaydi_ve_tek_maas() {
+    let (d, _, _, _, kasa) = kur();
+    let p = personel(&d, "Ahmet Yılmaz", 30000.0, "2025-03-12");
+    let q = personel(&d, "Mehmet Kaya", 25000.0, "");
+    let m = hareket(p, "Maaş", "2026-01-31", 30000.0, None);
+    let id = d.personel_hareket(&m).unwrap();
+    assert_eq!(
+        d.personel_hareket(&m).unwrap_err(),
+        "Bu ayın maaşı zaten yazılmış."
+    );
+    // Aynı kaydı düzenlemek, başka ay ve başka personel serbesttir.
+    d.personel_hareket(&PersonelHareket {
+        id,
+        tutar: 31000.0,
+        ..m.clone()
+    })
+    .unwrap();
+    d.personel_hareket(&hareket(p, "Maaş", "2026-02-28", 30000.0, None))
+        .unwrap();
+    d.personel_hareket(&hareket(q, "Maaş", "2026-01-31", 25000.0, None))
+        .unwrap();
+    for _ in 0..2 {
+        d.personel_hareket(&hareket(p, "Avans", "2026-01-10", 500.0, Some(kasa)))
+            .unwrap();
+    }
+    let v = d.yukle().unwrap();
+    assert_eq!(v.personeller.len(), 2);
+    assert_eq!(v.personel_ad(p), "Ahmet Yılmaz");
+    assert_eq!(v.personel(p).unwrap().giris, "2025-03-12");
+    assert_eq!(v.personel_hareketleri.len(), 5);
+    let h = v.personel_hareketleri.iter().find(|h| h.id == id).unwrap();
+    assert_eq!((h.tutar, h.donem.as_str()), (31000.0, "2026-01"));
+}
+#[test]
+fn hareketli_personel_ve_hesabi_silinmez() {
+    let d = db();
+    let p = personel(&d, "Ahmet", 30000.0, "");
+    let bos = personel(&d, "Yanlış kayıt", 0.0, "");
+    let banka = d
+        .hesap(&Hesap {
+            ad: "Banka".into(),
+            tur: "Banka".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    d.personel_hareket(&hareket(p, "Avans", "2026-01-10", 500.0, Some(banka)))
+        .unwrap();
+    assert!(d.sil("personel", p).unwrap_err().contains("bağlı işlemler"));
+    assert!(
+        d.sil("hesap", banka)
+            .unwrap_err()
+            .contains("bağlı işlemler")
+    );
+    d.sil("personel", bos).unwrap();
+}
+#[test]
+fn maaslari_yaz_ya_hep_ya_hic() {
+    let mut d = db();
+    let p = personel(&d, "Ahmet", 30000.0, "");
+    let q = personel(&d, "Mehmet", 25000.0, "");
+    let (a, b) = (
+        hareket(p, "Maaş", "2026-01-31", 30000.0, None),
+        hareket(q, "Maaş", "2026-01-31", 25000.0, None),
+    );
+    assert!(d.maaslari_yaz(&[a.clone(), b.clone(), a.clone()]).is_err());
+    assert!(d.yukle().unwrap().personel_hareketleri.is_empty());
+    assert_eq!(d.maaslari_yaz(&[a, b]).unwrap(), 2);
+    assert_eq!(d.yukle().unwrap().personel_hareketleri.len(), 2);
+}
+/// 1.3.1 dosyası (sürüm 0) yükseltilir; daha yeni sürümün dosyasına dokunulmaz.
+#[test]
+fn yeni_surum_dosyasi_acilmaz() {
+    let dir = std::env::temp_dir().join(format!("masat_surum_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let yol = dir.join("a.db");
+    let surum = |yaz: Option<i64>| -> i64 {
+        let c = rusqlite::Connection::open(&yol).unwrap();
+        if let Some(s) = yaz {
+            c.pragma_update(None, "user_version", s).unwrap();
+        }
+        c.query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap()
+    };
+    drop(Db::ac(&yol).unwrap());
+    assert_eq!(surum(None), SEMA_SURUM);
+    surum(Some(0));
+    drop(Db::ac(&yol).unwrap());
+    assert_eq!(surum(None), SEMA_SURUM);
+    surum(Some(SEMA_SURUM + 1));
+    for hata in [
+        Db::ac(&yol).err().unwrap(),
+        Db::yedek_denetle(&yol).unwrap_err(),
+    ] {
+        assert!(hata.contains("daha yeni bir Masat sürümü"), "{hata}");
+    }
+    assert_eq!(surum(None), SEMA_SURUM + 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}

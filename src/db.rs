@@ -265,6 +265,36 @@ impl Evrak {
     }
 }
 
+/// `Maaş`: ayın hak edişi (borcumuz artar). `Avans`, `Ödeme`: hesaptan çıkar. `İade`: personel geri verir.
+pub const PERSONEL_HAREKET: [&str; 4] = ["Maaş", "Avans", "Ödeme", "İade"];
+#[derive(Clone, Default, Debug)]
+pub struct Personel {
+    pub id: i64,
+    pub ad: String,
+    pub gorev: String,
+    pub tel: String,
+    pub iban: String,
+    pub giris: String,
+    /// Boşsa çalışmaya devam ediyor.
+    pub cikis: String,
+    /// Aylık net maaş.
+    pub maas: f64,
+    pub aciklama: String,
+}
+#[derive(Clone, Default, Debug)]
+pub struct PersonelHareket {
+    pub id: i64,
+    pub personel_id: i64,
+    pub tur: String,
+    pub tarih: String,
+    /// Maaşın ait olduğu ay ("YYYY-AA"); diğer türlerde boştur.
+    pub donem: String,
+    pub tutar: f64,
+    /// Maaş dışındaki hareketlerde zorunludur.
+    pub hesap_id: Option<i64>,
+    pub aciklama: String,
+}
+
 /// Programın genel ayarları (ayar tablosunda anahtar/değer olarak saklanır).
 #[derive(Clone, Debug)]
 pub struct Ayar {
@@ -295,6 +325,8 @@ pub struct Veri {
     pub giderler: Vec<Gider>,
     pub duzeltler: Vec<Duzelt>,
     pub evraklar: Vec<Evrak>,
+    pub personeller: Vec<Personel>,
+    pub personel_hareketleri: Vec<PersonelHareket>,
 }
 impl Veri {
     pub fn cari(&self, id: i64) -> Option<&Cari> {
@@ -321,6 +353,14 @@ impl Veri {
             .map(|x| x.ad.clone())
             .unwrap_or_else(|| "?".into())
     }
+    pub fn personel(&self, id: i64) -> Option<&Personel> {
+        self.personeller.iter().find(|p| p.id == id)
+    }
+    pub fn personel_ad(&self, id: i64) -> String {
+        self.personel(id)
+            .map(|p| p.ad.clone())
+            .unwrap_or_else(|| "?".into())
+    }
     /// Türüne göre sıradaki fatura numarası (STF-0001 ...).
     pub fn sonraki_no(&self, t: Tur) -> String {
         let n = self
@@ -341,6 +381,21 @@ impl Veri {
     }
 }
 
+/// Veritabanı yapısının sürümü (`PRAGMA user_version`). Yapı değişince artırılır; eski program
+/// yeni dosyayı açıp anlamadığı kayıtları yok saymasın diye denetlenir.
+pub const SEMA_SURUM: i64 = 1;
+fn surum_denetle(c: &Connection) -> Sonuc<()> {
+    let s: i64 = c
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(h)?;
+    if s > SEMA_SURUM {
+        return Err(
+            "Bu dosya daha yeni bir Masat sürümü ile oluşturulmuş; programı güncelleyin.".into(),
+        );
+    }
+    Ok(())
+}
+
 const SEMA: &str = "
 CREATE TABLE IF NOT EXISTS ayar(anahtar TEXT PRIMARY KEY, deger TEXT);
 CREATE TABLE IF NOT EXISTS firma(id INTEGER PRIMARY KEY CHECK(id=1), unvan TEXT, vkn TEXT, vd TEXT, adres TEXT, tel TEXT, eposta TEXT, iban TEXT, logo TEXT);
@@ -354,6 +409,9 @@ CREATE TABLE IF NOT EXISTS gider(id INTEGER PRIMARY KEY, tarih TEXT NOT NULL, ka
 CREATE TABLE IF NOT EXISTS duzelt(id INTEGER PRIMARY KEY, urun_id INTEGER NOT NULL REFERENCES urun(id), tarih TEXT NOT NULL, miktar REAL, maliyet REAL, aciklama TEXT);
 CREATE TABLE IF NOT EXISTS evrak(id INTEGER PRIMARY KEY, tur TEXT, alinan INTEGER NOT NULL, no TEXT, banka TEXT, borclu TEXT, cari_id INTEGER REFERENCES cari(id),
     tutar REAL, tarih TEXT NOT NULL, vade TEXT NOT NULL, durum TEXT, durum_tarih TEXT, hesap_id INTEGER REFERENCES hesap(id), ciro_id INTEGER REFERENCES cari(id), aciklama TEXT);
+CREATE TABLE IF NOT EXISTS personel(id INTEGER PRIMARY KEY, ad TEXT NOT NULL, gorev TEXT, tel TEXT, iban TEXT, giris TEXT, cikis TEXT, maas REAL DEFAULT 0, aciklama TEXT);
+CREATE TABLE IF NOT EXISTS personel_hareket(id INTEGER PRIMARY KEY, personel_id INTEGER NOT NULL REFERENCES personel(id), tur TEXT NOT NULL, tarih TEXT NOT NULL, donem TEXT, tutar REAL, hesap_id INTEGER REFERENCES hesap(id), aciklama TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS personel_maas_tek ON personel_hareket(personel_id, donem) WHERE tur = 'Maaş';
 CREATE INDEX IF NOT EXISTS satir_fatura ON satir(fatura_id);
 ";
 
@@ -364,11 +422,14 @@ pub struct Db {
 impl Db {
     pub fn ac(yol: &Path) -> Sonuc<Db> {
         let c = Connection::open(yol).map_err(h)?;
+        surum_denetle(&c)?;
         c.execute_batch(
             "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA trusted_schema=OFF;",
         )
         .map_err(h)?;
         c.execute_batch(SEMA).map_err(h)?;
+        c.pragma_update(None, "user_version", SEMA_SURUM)
+            .map_err(h)?;
         c.execute("INSERT OR IGNORE INTO firma(id, unvan) VALUES(1, '')", [])
             .map_err(h)?;
         if c.query_row("SELECT COUNT(*) FROM hesap", [], |r| r.get::<_, i64>(0))
@@ -555,6 +616,33 @@ impl Db {
                 aciklama: s(r, 14)
             })
         );
+        let personeller = liste!(
+            "SELECT id, ad, gorev, tel, iban, giris, cikis, maas, aciklama FROM personel ORDER BY ad COLLATE NOCASE, id",
+            |r| Ok(Personel {
+                id: r.get(0)?,
+                ad: s(r, 1),
+                gorev: s(r, 2),
+                tel: s(r, 3),
+                iban: s(r, 4),
+                giris: s(r, 5),
+                cikis: s(r, 6),
+                maas: r.get(7)?,
+                aciklama: s(r, 8)
+            })
+        );
+        let personel_hareketleri = liste!(
+            "SELECT id, personel_id, tur, tarih, donem, tutar, hesap_id, aciklama FROM personel_hareket ORDER BY tarih, id",
+            |r| Ok(PersonelHareket {
+                id: r.get(0)?,
+                personel_id: r.get(1)?,
+                tur: s(r, 2),
+                tarih: s(r, 3),
+                donem: s(r, 4),
+                tutar: r.get(5)?,
+                hesap_id: r.get(6)?,
+                aciklama: s(r, 7)
+            })
+        );
         let ayarlar: std::collections::HashMap<String, String> = liste!(
             "SELECT anahtar, deger FROM ayar",
             |r| Ok((s(r, 0), s(r, 1)))
@@ -576,6 +664,8 @@ impl Db {
             giderler,
             duzeltler,
             evraklar,
+            personeller,
+            personel_hareketleri,
         })
     }
 
@@ -726,6 +816,59 @@ impl Db {
             ],
         )
     }
+    pub fn personel(&self, x: &Personel) -> Sonuc<i64> {
+        self.kaydet(
+            x.id,
+            "personel",
+            &[
+                "ad", "gorev", "tel", "iban", "giris", "cikis", "maas", "aciklama",
+            ],
+            params![
+                x.ad, x.gorev, x.tel, x.iban, x.giris, x.cikis, x.maas, x.aciklama
+            ],
+        )
+    }
+    pub fn personel_hareket(&self, x: &PersonelHareket) -> Sonuc<i64> {
+        self.kaydet(
+            x.id,
+            "personel_hareket",
+            &[
+                "personel_id",
+                "tur",
+                "tarih",
+                "donem",
+                "tutar",
+                "hesap_id",
+                "aciklama",
+            ],
+            params![
+                x.personel_id,
+                x.tur,
+                x.tarih,
+                x.donem,
+                x.tutar,
+                x.hesap_id,
+                x.aciklama
+            ],
+        )
+        .map_err(|e| {
+            if e.contains("UNIQUE") {
+                "Bu ayın maaşı zaten yazılmış.".into()
+            } else {
+                e
+            }
+        })
+    }
+    /// Birden çok personelin maaşını tek işlemde yazar: biri yazılamazsa hiçbiri yazılmaz.
+    pub fn maaslari_yaz(&mut self, l: &[PersonelHareket]) -> Sonuc<usize> {
+        // Bırakılan (commit edilmeyen) işlem geri alınır.
+        let tx = self.c.unchecked_transaction().map_err(h)?;
+        for x in l {
+            self.personel_hareket(x)?;
+        }
+        tx.commit().map_err(h)?;
+        Ok(l.len())
+    }
     pub fn duzelt(&self, x: &Duzelt) -> Sonuc<i64> {
         self.kaydet(
             x.id,
@@ -765,6 +908,7 @@ impl Db {
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(h)?;
+        surum_denetle(&c)?;
         let saglam: String = c
             .query_row("PRAGMA quick_check", [], |r| r.get(0))
             .map_err(h)?;
