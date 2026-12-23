@@ -7,6 +7,10 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
+    // OpenSSL'in rastgele sayı üreteci bcrypt.dll'i ister; MinGW bunu kendiliğinden bağlamaz.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+        println!("cargo:rustc-link-arg=-lbcrypt");
+    }
     let mut r = winresource::WindowsResource::new();
     r.set_icon("assets/ikon/masat.ico")
         .set_language(0x041F) // Türkçe

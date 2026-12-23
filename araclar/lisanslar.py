@@ -33,6 +33,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE."""
+C_KITAPLIK = [
+    ("openssl-src", "OpenSSL", "Apache-2.0", "https://www.openssl.org", "openssl/LICENSE.txt"),
+    ("sqlcipher-src", "SQLCipher", "BSD-3-Clause", "https://www.zetetic.net/sqlcipher/", "sqlcipher/LICENSE-sqlcipher"),
+]
 BASLIK = """# Üçüncü taraf lisansları
 
 Masat'ın kendisi © 2026 dinler03 ve [GNU GPL sürüm 3 veya sonrası](LICENSE) ile lisanslanmıştır. Bu dosya, yayımlanan Linux ve Windows programlarının içinde yer alan başkalarına ait açık kaynak yazılımları, yazı tiplerini ve lisans metinlerini içerir. Lisans metinleri özgün dilinde bırakılmıştır. Birden çok lisans seçeneği sunan paketlerde, varsa MIT seçeneğinin metni verilmiştir.
@@ -93,6 +97,18 @@ def main():
             metinsiz.append((k, lisans, [re.sub(r"\s*<.*?>", "", a) for a in p["authors"]], p["repository"]))
         for d in dosyalar:
             gruplar.setdefault(oku(d), []).append(f"{k[0]} {k[1]}")
+    # Programa derlenen C kitaplıkları: kaynak paketleri derleme bağımlılığı olduğundan ağaçta görünmez.
+    c_kitaplik = []
+    for paket_adi, ad, lisans, depo, yol in C_KITAPLIK:
+        p = next((p for p in meta["packages"] if p["name"] == paket_adi), None)
+        d = p and pathlib.Path(p["manifest_path"]).parent / yol
+        if not d or not d.is_file():
+            sys.exit(f"Lisans metni bulunamadı: {ad} ({paket_adi}/{yol})")
+        surum = p["version"].split("+", 1)[-1]
+        if paket_adi == "sqlcipher-src":
+            surum = re.search(r"sqlcipher-([\d.]+)", surum).group(1)
+        c_kitaplik.append(f"| [{ad}]({depo}) | sürüm {surum} | {lisans} |")
+        gruplar.setdefault(oku(d), []).append(f"{ad} {surum}")
     # Paketinde metin bulunmayanlar: yazarları ve lisansın standart metni.
     apache = oku(KOK / "assets/yazi/LICENSE-OpenSans.txt")
     boost = next((m for m in gruplar if "Boost Software License" in m), None)
@@ -120,7 +136,7 @@ def main():
     o = [BASLIK, "## İçindeki yazılımlar ve yazı tipleri\n", "| Ad | Sürüm | Lisans |", "|---|---|---|"]
     for (ad, surum), lisans, depo in liste:
         o.append(f"| {f'[{ad}]({depo})' if depo else ad} | {surum} | {lisans} |")
-    o += [
+    o += c_kitaplik + [
         "| [Open Sans](https://fonts.google.com/specimen/Open+Sans) |  | Apache-2.0 |",
         "| [Rust standart kütüphanesi](https://github.com/rust-lang/rust) |  | MIT OR Apache-2.0 |",
         "| [SQLite](https://www.sqlite.org/copyright.html) (libsqlite3-sys içinde) |  | Kamu malı |",

@@ -651,6 +651,8 @@ fn ikon_ve_menu_kaydi() {
 fn lisans_listesi_guncel() {
     use crate::ekran::ayarlar::{LISANS, UCUNCU_TARAF};
     assert!(LISANS.contains("GNU GENERAL PUBLIC LICENSE"));
+    assert!(UCUNCU_TARAF.contains("| [OpenSSL]") && UCUNCU_TARAF.contains("| [SQLCipher]"));
+    assert!(UCUNCU_TARAF.contains("ZETETIC LLC"));
     let kilit = include_str!("../Cargo.lock").replace('\r', "");
     let paketler: std::collections::HashSet<(&str, &str)> = kilit
         .split("[[package]]")
@@ -1327,4 +1329,150 @@ fn ayrilan_secili_personel_gorunur() {
     assert_eq!(ids(false, Some(a)), [a]);
     assert_eq!(ids(false, Some(m)), [a, m]);
     assert_eq!(ids(true, None), [a, m]);
+}
+
+/// Veritabanı kitaplığı şifreleme desteğiyle derlenmiş.
+#[test]
+fn sqlcipher_var() {
+    let s: String = db()
+        .c
+        .query_row("PRAGMA cipher_version", [], |r| r.get(0))
+        .unwrap();
+    assert!(!s.is_empty());
+}
+
+// --- Şifreleme anahtarları ---
+use crate::anahtar::{AnahtarDosyasi, Kdf, VeriAnahtari, kod_duzelt};
+/// Testler hızlı bitsin diye zayıf ayar; program Kdf::GUCLU kullanır.
+const HIZLI: Kdf = Kdf {
+    kib: 64,
+    tur: 1,
+    is: 1,
+};
+fn gecici_dizin(ad: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("masat_{ad}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+fn ayni(a: Option<VeriAnahtari>, b: &VeriAnahtari) -> bool {
+    a.is_some_and(|a| *a.pragma() == *b.pragma())
+}
+#[test]
+fn anahtar_parolayla_acilir() {
+    let k = VeriAnahtari::yeni().unwrap();
+    assert_ne!(*k.pragma(), *VeriAnahtari::yeni().unwrap().pragma());
+    assert_eq!(k.pragma().len(), 67);
+    let mut a = AnahtarDosyasi::default();
+    a.parola_yaz(1, "Yönetici", "doğru parola", &k, HIZLI)
+        .unwrap();
+    assert!(ayni(a.parola_ac(1, "doğru parola"), &k));
+    for p in ["yanlış parola", "", "doğru parola ", "Doğru parola"] {
+        assert!(a.parola_ac(1, p).is_none(), "{p}");
+    }
+    assert!(a.parola_ac(2, "doğru parola").is_none());
+    // Kısa parola kabul edilmez; harf sayılır, bayt değil.
+    assert!(a.parola_yaz(1, "Y", "ğüşiöçı", &k, HIZLI).is_err());
+    assert!(ayni(a.parola_ac(1, "doğru parola"), &k));
+    // Başka kullanıcının satırına taşınan anahtar açılmaz.
+    let tasinan = AnahtarDosyasi::coz(&a.metin().replace("P;1;", "P;2;")).unwrap();
+    assert!(tasinan.parola_ac(2, "doğru parola").is_none());
+}
+#[test]
+fn parola_degisince_eskisi_gecmez() {
+    let k = VeriAnahtari::yeni().unwrap();
+    let mut a = AnahtarDosyasi::default();
+    a.parola_yaz(1, "Yönetici", "eski parola", &k, HIZLI)
+        .unwrap();
+    a.parola_yaz(1, "Yönetici", "yeni parola", &k, HIZLI)
+        .unwrap();
+    assert!(a.parola_ac(1, "eski parola").is_none());
+    assert!(ayni(a.parola_ac(1, "yeni parola"), &k));
+    assert_eq!(a.kullanicilar(), [(1, "Yönetici".to_string())]);
+    a.sil(1);
+    assert!(a.kullanicilar().is_empty() && a.parola_ac(1, "yeni parola").is_none());
+}
+#[test]
+fn kurtarma_kodu() {
+    let k = VeriAnahtari::yeni().unwrap();
+    let mut a = AnahtarDosyasi::default();
+    let kod = a.kurtarma_yaz(&k, HIZLI).unwrap();
+    assert_eq!(kod.split('-').map(str::len).collect::<Vec<_>>(), [4; 7]);
+    assert!(!kod.contains(['I', 'L', 'O', 'U']));
+    let bosluklu = kod.to_lowercase().replace('-', " ");
+    for y in [kod.to_string(), bosluklu, kod.replace('-', "")] {
+        assert!(ayni(a.kurtarma_ac(&y), &k), "{y}");
+    }
+    // Tek harf hatası ve yan yana iki harfin yer değiştirmesi denetim karakterlerinde yakalanır.
+    let duz: Vec<char> = kod.replace('-', "").chars().collect();
+    for i in 0..duz.len() {
+        let mut y = duz.clone();
+        y[i] = if y[i] == '7' { '8' } else { '7' };
+        assert!(kod_duzelt(&y.iter().collect::<String>()).is_none(), "{i}");
+        if i + 1 < 26 && duz[i] != duz[i + 1] {
+            let mut y = duz.clone();
+            y.swap(i, i + 1);
+            assert!(kod_duzelt(&y.iter().collect::<String>()).is_none());
+        }
+    }
+    assert!(kod_duzelt("").is_none() && kod_duzelt(&kod[..10]).is_none());
+    // Yeni kod alınınca eskisi geçmez.
+    let yeni = a.kurtarma_yaz(&k, HIZLI).unwrap();
+    assert!(a.kurtarma_ac(&kod).is_none() && ayni(a.kurtarma_ac(&yeni), &k));
+}
+#[test]
+fn anahtar_dosyasi_okunur() {
+    let k = VeriAnahtari::yeni().unwrap();
+    let mut a = AnahtarDosyasi::default();
+    a.parola_yaz(1, "Ayşe; Ğ\nx", "parola 123", &k, HIZLI)
+        .unwrap();
+    let kod = a.kurtarma_yaz(&k, HIZLI).unwrap();
+    let m = a.metin();
+    assert!(m.starts_with("MASAT-ANAHTAR 1\n"));
+    let b = AnahtarDosyasi::coz(&m.replace('\n', "\r\n")).unwrap();
+    assert_eq!(b.metin(), m);
+    assert_eq!(b.kullanicilar(), [(1, "Ayşe; Ğ\nx".to_string())]);
+    assert!(ayni(b.parola_ac(1, "parola 123"), &k) && ayni(b.kurtarma_ac(&kod), &k));
+    for bozuk in [
+        "".to_string(),
+        "MASAT-ANAHTAR 1\n".into(),
+        m.replace("ANAHTAR 1", "ANAHTAR 2"),
+        m.replace(";64;1;1;", ";262145;1;1;"),
+        m.replace(";64;1;1;", ";64;11;1;"),
+        m.replace(";64;1;1;", ";64;1;5;"),
+        m.replace(";64;1;1;", ";1;1;1;"),
+        m.replace("P;1;", "X;1;"),
+        m[..m.len() - 20].to_string(),
+        format!("{m}çöp"),
+        m.replace("P;1;", "P;1;ğ"),
+    ] {
+        assert!(AnahtarDosyasi::coz(&bozuk).is_err(), "{bozuk}");
+    }
+}
+#[test]
+fn anahtar_yedekten_okunur() {
+    let d = gecici_dizin("anahtar");
+    let yol = d.join("masat.anahtar");
+    assert!(AnahtarDosyasi::oku(&yol).is_err());
+    let k = VeriAnahtari::yeni().unwrap();
+    let mut a = AnahtarDosyasi::default();
+    a.parola_yaz(1, "Yönetici", "parola 123", &k, HIZLI)
+        .unwrap();
+    a.kaydet(&yol).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let izin = std::fs::metadata(&yol).unwrap().permissions().mode();
+        assert_eq!(izin & 0o777, 0o600);
+    }
+    let ac = || AnahtarDosyasi::oku(&yol).is_ok_and(|a| ayni(a.parola_ac(1, "parola 123"), &k));
+    assert!(ac());
+    std::fs::write(&yol, [0u8, 255, 3]).unwrap();
+    assert!(ac());
+    std::fs::remove_file(&yol).unwrap();
+    assert!(ac());
+    std::fs::write(d.join("masat.anahtar.yedek"), "x").unwrap();
+    assert!(!ac());
+    assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+    let _ = std::fs::remove_dir_all(&d);
 }
