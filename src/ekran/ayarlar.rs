@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 dinler03
 use super::*;
-use crate::db::{Db, Firma};
+use crate::db::Firma;
 use crate::{App, Onay};
 use std::path::{Path, PathBuf};
 
@@ -251,21 +251,13 @@ pub fn goster(app: &mut App, ui: &mut Ui) {
 }
 
 pub fn geri_yukle(app: &mut App, p: &Path) {
-    if !std::fs::read(p).is_ok_and(|b| b.starts_with(b"SQLite format 3\0")) {
-        app.hata("Seçilen dosya geçerli bir Masat yedeği değil.");
-        return;
-    }
-    if let Err(e) = Db::yedek_denetle(p) {
-        app.hata(&format!("Geri yükleme yapılmadı: {e}"));
-        return;
-    }
     let _ = std::fs::create_dir_all(yedek_dir());
     let guvenlik = yedek_yolu(if app.db.gecici {
         "_acilamayan"
     } else {
         "_geri_yukleme_oncesi"
     });
-    let r = geri_yukle_dosya(&mut app.db, &app.yol, p, &guvenlik);
+    let r = crate::kasa_dosya::geri_yukle(&mut app.db, &app.yol, p, &guvenlik, None, &None);
     app.yenile();
     let f = app.v.firma.clone();
     app.ayar.firma_yukle(&f);
@@ -273,37 +265,4 @@ pub fn geri_yukle(app: &mut App, p: &Path) {
         Ok(_) => app.bilgi("Yedek geri yüklendi."),
         Err(e) => app.hata(&e),
     }
-}
-/// Denetlenmiş yedeği asıl dosyanın yerine koyar. Önce şimdiki veriyi `guvenlik` dosyasına saklar:
-/// veritabanı açıksa yedeğini alır, hiç açılamadıysa dosyayı olduğu gibi kopyalar.
-pub fn geri_yukle_dosya(db: &mut Db, yol: &Path, p: &Path, guvenlik: &Path) -> Result<(), String> {
-    let ekli = |y: &Path, ek: &str| PathBuf::from(format!("{}{ek}", y.display()));
-    let sakla = || -> Result<(), String> {
-        if !db.gecici {
-            return db.yedekle(guvenlik);
-        }
-        for ek in ["", "-wal"] {
-            let kaynak = ekli(yol, ek);
-            if kaynak.exists() {
-                std::fs::copy(kaynak, ekli(guvenlik, ek)).map_err(|e| e.to_string())?;
-            }
-        }
-        Ok(())
-    };
-    sakla().map_err(|e| format!("Güvenlik yedeği alınamadı, geri yükleme yapılmadı: {e}"))?;
-    // Yarım kopya asıl dosyayı bozmasın diye önce yanına kopyalanır, sonra yerine geçirilir.
-    let yeni = ekli(yol, ".yeni");
-    std::fs::copy(p, &yeni)
-        .map_err(|e| format!("Yedek kopyalanamadı, geri yükleme yapılmadı: {e}"))?;
-    // Dosyayı değiştirmeden önce bağlantıyı kapat (Windows açık dosyanın üzerine yazdırmaz).
-    drop(std::mem::replace(db, Db::gecici()?));
-    for ek in ["-wal", "-shm"] {
-        let _ = std::fs::remove_file(ekli(yol, ek));
-    }
-    let kondu = std::fs::rename(&yeni, yol);
-    *db = Db::ac(yol).map_err(|e| format!("Veritabanı yeniden açılamadı: {e}"))?;
-    kondu.map_err(|e| {
-        let _ = std::fs::remove_file(&yeni);
-        format!("Yedek yerine konamadı, kayıtlarınız değişmedi: {e}")
-    })
 }

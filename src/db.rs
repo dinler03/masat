@@ -2,17 +2,40 @@
 // Copyright (C) 2026 dinler03
 //! SQLite depolama. Tüm veri açılışta ve her yazmadan sonra belleğe (`Veri`) yüklenir;
 //! hesaplar bellekteki kopya üzerinde yapılır, yazmalar doğrudan SQLite'a gider.
-use rusqlite::{Connection, params};
+use crate::anahtar::VeriAnahtari;
+use rusqlite::{Connection, OpenFlags, params};
 use std::path::Path;
 
 pub type Sonuc<T> = Result<T, String>;
-fn h<E: std::fmt::Display>(e: E) -> String {
+pub fn h<E: std::fmt::Display>(e: E) -> String {
     let e = e.to_string();
     if e.contains("readonly database") {
         "Veritabanı açılamadığı için kayıt kaydedilemez. Programı kapatıp yeniden açın veya Ayarlar'dan bir yedeği geri yükleyin.".into()
+    } else if e.contains("file is not a database") {
+        "Parola yanlış veya dosya bozuk.".into()
     } else {
         e
     }
+}
+/// Dosyayı açar ve anahtarı bütün diğer komutlardan önce verir. Anahtar verilmişse olmayan dosya
+/// ancak `olustur` ile oluşturulur; şifreli dosya kaybolduysa yerine boşu açılmamalı.
+pub fn baglan(yol: &Path, anahtar: Option<&VeriAnahtari>, olustur: bool) -> Sonuc<Connection> {
+    let mut f = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    if olustur || anahtar.is_none() {
+        f |= OpenFlags::SQLITE_OPEN_CREATE;
+    }
+    let c = Connection::open_with_flags(yol, f).map_err(h)?;
+    anahtar_ver(&c, anahtar)?;
+    Ok(c)
+}
+fn anahtar_ver(c: &Connection, anahtar: Option<&VeriAnahtari>) -> Sonuc<()> {
+    let _ = c.execute_batch("PRAGMA cipher_log_level = NONE");
+    if let Some(k) = anahtar {
+        // Hata metni SQL'i (anahtarı) içerebilir; dışarı verilmez.
+        c.pragma_update(None, "key", k.pragma().as_str())
+            .map_err(|_| "Veritabanı anahtarı verilemedi.".to_string())?;
+    }
+    Ok(())
 }
 
 #[derive(Clone, Default, Debug)]
@@ -427,8 +450,8 @@ pub struct Db {
 }
 
 impl Db {
-    pub fn ac(yol: &Path) -> Sonuc<Db> {
-        let c = Connection::open(yol).map_err(h)?;
+    pub fn ac(yol: &Path, anahtar: Option<&VeriAnahtari>) -> Sonuc<Db> {
+        let c = baglan(yol, anahtar, false)?;
         surum_denetle(&c)?;
         c.execute_batch(
             "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA trusted_schema=OFF;",
@@ -454,7 +477,7 @@ impl Db {
     /// Asıl dosya açılamadığında ekranların çizilebilmesi için boş veritabanı. Yazma kapalıdır;
     /// yoksa girilen kayıtlar program kapanınca kaybolurdu.
     pub fn gecici() -> Sonuc<Db> {
-        let d = Db::ac(Path::new(":memory:"))?;
+        let d = Db::ac(Path::new(":memory:"), None)?;
         d.c.pragma_update(None, "query_only", true).map_err(h)?;
         Ok(Db { gecici: true, ..d })
     }
@@ -915,13 +938,13 @@ impl Db {
     /// Veritabanının tutarlı bir kopyasını alır (açıkken de güvenli).
     /// Geri yüklenecek dosyayı salt okunur açıp denetler: bozuk olmamalı ve Masat'ın oluşturmadığı
     /// tetikleyici veya görünüm içermemeli (bunlar kayıt yazılırken kendiliğinden SQL çalıştırabilir).
-    pub fn yedek_denetle(yol: &Path) -> Sonuc<()> {
-        use rusqlite::OpenFlags;
+    pub fn yedek_denetle(yol: &Path, anahtar: Option<&VeriAnahtari>) -> Sonuc<()> {
         let c = Connection::open_with_flags(
             yol,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(h)?;
+        anahtar_ver(&c, anahtar)?;
         surum_denetle(&c)?;
         let saglam: String = c
             .query_row("PRAGMA quick_check", [], |r| r.get(0))

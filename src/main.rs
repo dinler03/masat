@@ -8,6 +8,8 @@ mod db;
 mod demo;
 mod ekran;
 mod hesap;
+#[allow(dead_code)]
+mod kasa_dosya;
 mod pdf;
 mod rapor;
 #[cfg(test)]
@@ -88,7 +90,7 @@ impl App {
         util::klasoru_kilitle(&dir);
         let yol = dir.join("masat.db");
         let mut ilk_mesaj = None;
-        let db = match Db::ac(&yol) {
+        let db = match Db::ac(&yol, None) {
             Ok(d) => d,
             Err(e) => {
                 ilk_mesaj = Some((
