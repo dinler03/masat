@@ -739,6 +739,6 @@ pub fn cekim_formu(app: &mut App, n: usize) {
     );
     let maas = MaasForm::hazirla(&app.v, &bugun()[..7]);
     app.personel.form = kart.filter(|_| n == 0);
-    app.personel.har_form = Some(har).filter(|_| n == 1);
-    app.personel.maas_form = Some(maas).filter(|_| n == 2);
+    app.personel.har_form = (n == 1).then_some(har);
+    app.personel.maas_form = (n == 2).then_some(maas);
 }
