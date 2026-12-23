@@ -41,7 +41,7 @@
 | **Giderler** | Kategorili giderler, KDV dahil tutar, ödendiği hesap |
 | **Personel** | Personel kartı, aylık net maaş, avans, ödeme ve iade; personele kalan borç. Ayın maaşlarını topluca yazma, makbuz ve personel ekstresi PDF'i. Resmî bordro değildir; SGK ve vergi hesaplamaz |
 | **Raporlar** | Kâr/zarar, KDV, ürün ve cari bazında satış, alacak ve borç yaşlandırma, stok durumu, stok hareketleri, çek-senet listesi, giderler, personel durumu. Hepsi PDF ve Excel (CSV) |
-| **Ayarlar** | Firma bilgileri ve logo, aydınlık veya karanlık tema, vade takibini açma/kapatma, yedek alma ve geri yükleme |
+| **Ayarlar** | Firma bilgileri ve logo, aydınlık veya karanlık tema, vade takibini açma/kapatma, veritabanı ve yedek şifreleme, yedek alma ve geri yükleme |
 
 Tutar, miktar ve tarih alanları yazarken kendiliğinden biçimlenir (`10000` → `10.000`, `11122026` → `11.12.2026`). Cari bakiyeleri alacaklıysanız yeşil, borçluysanız kırmızı görünür.
 
@@ -115,9 +115,19 @@ Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; f
 
 Klasörde `masat.db` (tüm kayıtlar, SQLite), `PDF/`, `Excel/` ve `Yedekler/` bulunur. **Ayarlar → Şimdi yedek al** ile yedek alın ve yedekleri düzenli olarak başka bir diske de kopyalayın. Geri yükleme öncesinde program otomatik bir güvenlik yedeği alır.
 
+### Şifreleme
+
+**Ayarlar → Şifrelemeyi aç** ile veritabanı ve sonraki yedekler parolayla şifrelenir. İsteğe bağlıdır; açılmazsa dosyalar şifresiz kalır.
+
+- Açarken 28 karakterlik bir **kurtarma kodu** verilir. Kâğıda yazıp güvenli bir yerde saklayın; parolanızı unutursanız kayıtlarınızı yalnızca bu kod açar.
+- **Parolanızı ve kurtarma kodunuzu birlikte kaybederseniz kayıtlarınız hiçbir şekilde açılamaz.**
+- Şifreli yedekler `.masat` uzantılıdır ve alındıkları günkü parola veya kurtarma koduyla açılır. Eski `.db` yedekleri de geri yüklenebilir.
+- Veri klasöründeki `masat.anahtar` ve `masat.anahtar.yedek` dosyalarını silmeyin; veritabanı onlarsız açılamaz.
+- PDF ve Excel dosyaları ile şifrelemeden önce alınmış yedekler şifresizdir. Eski yedekleri Ayarlar'dan silebilirsiniz; USB bellekteki kopyaları kendiniz silmelisiniz.
+
 ## Kaynaktan derleme
 
-Gereken: [Rust](https://rustup.rs) 1.85 veya üzeri.
+Gereken: [Rust](https://rustup.rs) 1.95 veya üzeri.
 
 ```bash
 git clone https://github.com/dinler03/masat.git
@@ -133,12 +143,14 @@ cargo run --release
 
 Linux'ta derlerken X11/Wayland geliştirme paketleri gerekebilir (Debian/Ubuntu: `libxkbcommon-dev libwayland-dev`).
 
-Teknik yapı: [Rust](https://www.rust-lang.org), arayüz için [egui/eframe](https://github.com/emilk/egui), veritabanı için gömülü [SQLite](https://www.sqlite.org) ([rusqlite](https://github.com/rusqlite/rusqlite)). PDF'ler harici kütüphane olmadan üretilir. Kaynak kodun düzeni:
+Teknik yapı: [Rust](https://www.rust-lang.org), arayüz için [egui/eframe](https://github.com/emilk/egui), veritabanı için gömülü [SQLite](https://www.sqlite.org) ve şifreleme için [SQLCipher](https://www.zetetic.net/sqlcipher/) ([rusqlite](https://github.com/rusqlite/rusqlite)). PDF'ler harici kütüphane olmadan üretilir. Kaynak kodun düzeni:
 
 ```
 src/
 ├── main.rs      uygulama, menü, kısayollar
 ├── db.rs        veritabanı şeması ve kayıt işlemleri
+├── anahtar.rs   parola, kurtarma kodu ve şifreleme anahtarı
+├── kasa_dosya.rs şifreleme, yedek ve geri yüklemede güvenli dosya değişimi
 ├── hesap.rs     stok, maliyet, bakiye, vade ve KDV hesapları
 ├── rapor.rs     raporlar (ekran, PDF ve Excel aynı yapıyı kullanır)
 ├── pdf.rs       PDF üretimi (fatura, makbuz, rapor)
@@ -158,6 +170,7 @@ src/
 - [ ] Döviz ile işlem
 - [ ] Mutabakat mektubu
 - [x] Personel avans ve maaş
+- [x] Veritabanı ve yedek şifreleme
 - [ ] e-Fatura / e-Arşiv (bir GİB entegratörü hesabı gerektirir)
 - [ ] Çok kullanıcılı giriş
 

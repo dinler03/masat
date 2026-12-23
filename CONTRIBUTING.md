@@ -13,7 +13,7 @@ Ekran görüntüsü veya örnek dosya paylaşırken gerçek müşteri adlarını
 
 ## Geliştirme ortamı
 
-Gereken: [Rust](https://rustup.rs) 1.85 veya üzeri.
+Gereken: [Rust](https://rustup.rs) 1.95 veya üzeri.
 
 ```bash
 cargo run          # programı açar

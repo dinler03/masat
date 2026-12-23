@@ -4,6 +4,20 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+## [1.5.0] - 2026-12-23
+
+### Eklendi
+- İsteğe bağlı şifreleme (Ayarlar → Şifreleme): veritabanı ve yeni yedekler şifrelenir, program her açılışta parola sorar. Kapalıyken program eskisi gibi çalışır.
+- Kurtarma kodu: şifreleme açılırken verilen 28 karakterlik kod, parola unutulduğunda kayıtları açar ve yeni parola belirletir. **Parola ve kurtarma kodu birlikte kaybolursa kayıtlar açılamaz.**
+- Parola değiştirme, yeni kurtarma kodu alma ve şifrelemeyi kaldırma.
+- Şifreli yedekler tek bir `.masat` dosyasıdır; başka bir bilgisayarda, alındıkları günkü parola veya kurtarma koduyla açılır. Eski `.db` yedekleri de geri yüklenebilir.
+- Şifreleme açıldıktan sonra kalan şifresiz yedekler listelenir ve onayla silinebilir.
+
+### Güvenlik
+- Şifreleme açılırken ve kaldırılırken kayıtlar önce yeni dosyaya yazılıp denetlenir, asıl dosya ondan sonra değişir. İşlem yarıda kesilirse program açılışta sağlam dosyayla devam eder.
+- Veritabanı veya anahtar dosyası kaybolduysa boş bir veritabanı oluşturulmaz; ne olduğu ve yedekten dönme yolu gösterilir.
+- Veritabanı başka bir Masat penceresinde de açıkken geri yükleme ve şifreleme yapılmaz.
+
 ## [1.4.0] - 2026-12-23
 
 ### Eklendi
@@ -129,7 +143,8 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.4.0...HEAD
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/dinler03/masat/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/dinler03/masat/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/dinler03/masat/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/dinler03/masat/compare/v1.2.1...v1.3.0

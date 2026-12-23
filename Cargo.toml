@@ -1,8 +1,8 @@
 [package]
 name = "masat"
-version = "1.4.0"
+version = "1.5.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.95"
 authors = ["dinler03"]
 description = "Mezbaha ve genel ticaret için çevrimdışı ön muhasebe programı (Linux ve Windows)"
 license = "GPL-3.0-or-later"

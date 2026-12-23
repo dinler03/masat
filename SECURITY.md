@@ -17,5 +17,10 @@ Bildiriminize şunları ekleyin:
 ## Programın güvenlik modeli
 
 - Program çevrimdışı çalışır; ağ bağlantısı kurmaz ve veri göndermez.
-- Tüm veriler kullanıcının kendi bilgisayarındaki SQLite dosyasında, **şifrelenmeden** tutulur. Bilgisayara erişimi olan herkes bu dosyayı okuyabilir; veri klasörünü ve yedekleri buna göre koruyun.
-- Kullanıcı girişi veya yetkilendirme yoktur; programı açabilen herkes tüm kayıtları görebilir ve değiştirebilir.
+- Tüm veriler, müşteri bilgileri ile personelin maaş, telefon ve IBAN bilgileri dahil, kullanıcının kendi bilgisayarındaki veritabanı dosyasında tutulur.
+- **Şifreleme isteğe bağlıdır ve başlangıçta kapalıdır.** Kapalıyken veri klasörüne veya yedeklere erişen herkes kayıtları okuyabilir.
+- Şifreleme açıkken veritabanı ve yeni yedekler SQLCipher (AES-256) ile şifrelenir. Rastgele üretilen veri anahtarı, paroladan ve kurtarma kodundan Argon2id ile türetilen anahtarlarla sarılıp `masat.anahtar` dosyasında saklanır.
+- Şifrelemenin korumadığı durumlar: program açıkken bilgisayara erişen biri; bilgisayardaki zararlı yazılım; PDF ve Excel çıktıları; şifrelemeden önce alınmış yedekler. Silinen şifresiz dosyaların diskten kurtarılamayacağı garanti edilmez.
+- Eski bir yedek, alındığı günkü parola ve kurtarma koduyla açılmaya devam eder. Parolanızın başkasının eline geçtiğini düşünüyorsanız parolayı değiştirmek eski kopyaları korumaz.
+- Parola ve kurtarma kodu birlikte kaybolursa kayıtlar kurtarılamaz; arka kapı yoktur.
+- Kullanıcılara göre yetkilendirme yoktur; programı açabilen herkes tüm kayıtları görebilir ve değiştirebilir.
