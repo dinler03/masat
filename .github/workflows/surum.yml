@@ -48,6 +48,14 @@ jobs:
           enust=$(objdump -T target/release/masat | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 1)
           echo "Gereken en yeni glibc: $enust"
           [ "$(printf '%s\n' "$enust" GLIBC_2.28 | sort -V | tail -n 1)" = GLIBC_2.28 ]
+      - name: Ek dosya kurmadan açılır mı?
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if grep -aoiE '(vcruntime|msvcp)[0-9_]+\.dll' target/release/masat.exe; then
+            echo "Program Visual C++ çalışma dosyalarını istiyor."
+            exit 1
+          fi
       - name: Dosyayı hazırla
         shell: bash
         run: mkdir -p cikti && cp "${{ matrix.kaynak }}" "cikti/${{ matrix.ad }}"

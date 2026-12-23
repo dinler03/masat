@@ -1972,7 +1972,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "masat"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "argon2",
  "chacha20poly1305",

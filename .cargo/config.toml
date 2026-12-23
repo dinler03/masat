@@ -1,0 +1,4 @@
+# Windows programı Visual C++ çalışma dosyalarını (VCRUNTIME140.dll) içinde taşır;
+# yoksa bu dosyaların kurulu olmadığı bilgisayarlarda açılmaz.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
