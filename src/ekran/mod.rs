@@ -199,7 +199,9 @@ fn renkler(ctx: &egui::Context) {
     v.widgets.active.weak_bg_fill = p.secim;
     v.widgets.active.fg_stroke = Stroke::new(1.5, p.ink);
     v.window_stroke = Stroke::new(1.0, p.cizgi);
-    v.striped = true;
+    v.grid.striped = true;
+    v.table.striped = true;
+    v.table.cell_margin = egui::Margin::symmetric(4, 4);
     // Sistem teması değişse de programın kendi seçimi geçerli kalır.
     ctx.set_theme(tema);
     ctx.set_visuals_of(tema, v);
@@ -414,7 +416,7 @@ fn tablo_ic(
     // Alt satırların (vurgu 3) metni boş sütunların üzerine taşabilir; tablonun sağ kenarında kesilir.
     let sag = ui.max_rect().right();
     // Son sütun kalan genişliği alır. Column::remainder pencere küçülünce daralmadığı için elle hesaplanır.
-    let bosluk = ui.spacing().item_spacing.x * kol.len().saturating_sub(1) as f32;
+    let bosluk = ui.visuals().table.cell_margin.sum().x * kol.len() as f32;
     let onceki: f32 = kol
         .iter()
         .take(kol.len().saturating_sub(1))

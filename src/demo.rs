@@ -743,7 +743,8 @@ pub fn adim(app: &mut App, ctx: &egui::Context) {
     if cek {
         ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
             egui::ScreenshotCallback::new(move |img| {
-                let _ = png_yaz(&yol, img.size[0], img.size[1], &img.pixels);
+                let [w, h] = img.resolution();
+                let _ = png_yaz(&yol, w, h, img.pixels());
                 bitti.store(true, Ordering::SeqCst);
             }),
         ));

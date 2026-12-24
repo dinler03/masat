@@ -13,7 +13,7 @@ Ekran görüntüsü veya örnek dosya paylaşırken gerçek müşteri adlarını
 
 ## Geliştirme ortamı
 
-Gereken: [Rust](https://rustup.rs) 1.95 veya üzeri, C derleyicisi, Perl ve (Linux'ta) make. Son üçü, şifreleme için kullanılan OpenSSL'i derler.
+Gereken: [Rust](https://rustup.rs) 1.96 veya üzeri, C derleyicisi, Perl ve (Linux'ta) make. Son üçü, şifreleme için kullanılan OpenSSL'i derler.
 
 ```bash
 cargo run          # programı açar
@@ -67,4 +67,7 @@ Bağımlılık ekler veya güncellerseniz üçüncü taraf lisans listesini yeni
 
 ```bash
 python3 araclar/lisanslar.py
+cargo deny check
 ```
+
+`cargo deny check` bilinen güvenlik açıklarını ve lisansları `deny.toml` kurallarına göre denetler. Aynı denetim, bağımlılıklar değişince ve haftada bir GitHub'da da çalışır.
