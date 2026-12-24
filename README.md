@@ -44,7 +44,7 @@
 | **Giderler** | Kategorili giderler, KDV dahil tutar, ödendiği hesap |
 | **Personel** | Personel kartı, aylık net maaş, avans, ödeme ve iade; personele kalan borç. Ayın maaşlarını topluca yazma, makbuz ve personel ekstresi PDF'i. Resmî bordro değildir; SGK ve vergi hesaplamaz |
 | **Raporlar** | Kâr/zarar, KDV, ürün ve cari bazında satış, alacak ve borç yaşlandırma, stok durumu, stok hareketleri, çek-senet listesi, giderler, personel durumu. Hepsi PDF ve Excel (CSV) |
-| **Ayarlar** | Firma bilgileri ve logo, aydınlık veya karanlık tema, vade takibini açma/kapatma, veritabanı ve yedek şifreleme, kullanıcılar ve işlem kaydı, yedek alma ve geri yükleme |
+| **Ayarlar** | Firma bilgileri ve logo (JPEG dosyasının tam yolu), aydınlık veya karanlık tema, vade takibini açma/kapatma, veritabanı ve yedek şifreleme, kullanıcılar ve işlem kaydı, yedek alma ve geri yükleme |
 
 Tutar, miktar ve tarih alanları yazarken kendiliğinden biçimlenir (`10000` → `10.000`, `11122026` → `11.12.2026`). Cari bakiyeleri alacaklıysanız yeşil, borçluysanız kırmızı görünür.
 
@@ -72,13 +72,13 @@ Karanlık tema (sol menüden veya Ayarlar'dan açılır):
 
 Hazır programları **[Releases](https://github.com/dinler03/masat/releases)** sayfasından indirin:
 
-- **Windows:** `masat.exe` dosyasını çift tıklayın. Program dijital olarak imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gösterebilir; **Ek bilgi → Yine de çalıştır** ile açabilirsiniz.
+- **Windows:** 64 bit Windows 10 veya üstü gerekir. `masat.exe` dosyasını çift tıklayın. Program dijital olarak imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gösterebilir; **Ek bilgi → Yine de çalıştır** ile açabilirsiniz.
 - **Linux:** `masat-linux` dosyasına çalıştırma izni verip açın:
   ```bash
   chmod +x masat-linux
   ./masat-linux
   ```
-  1.5.0 ve sonraki sürümler Ubuntu 22.04 LTS, Linux Mint 21, Debian 12 ve daha yeni 64 bit (x86-64) dağıtımlar için derlenir; glibc 2.35 veya üstü gerekir. 1.4.0 ve 1.4.1 için glibc 2.28 yeterlidir (Ubuntu 20.04, Linux Mint 20, Debian 10, Fedora 29, RHEL 8 ve sonrası). 1.3.1 ve öncesi yalnızca çok yeni dağıtımlarda açılır.
+  Program Ubuntu 22.04 LTS, Linux Mint 21, Debian 12 ve daha yeni 64 bit (x86-64) dağıtımlar için derlenir; glibc 2.35 veya üstü gerekir. Ubuntu 20.04, Debian 11 ve RHEL 8/9 üzerinde açılmaz. Eski sürümlerin hazır programları artık indirilemez; kaynak kodları sürüm etiketlerinde durur.
 
   Programı ikonuyla uygulama menüsünde görmek için **Ayarlar → Uygulama menüsüne ekle** düğmesine basın.
 
@@ -91,7 +91,7 @@ Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; f
 | F2 / F3 | Satış / alış faturası |
 | F4 / F5 | Tahsilat / ödeme |
 | F6 | Personel ekranı |
-| Ctrl+1 … Ctrl+9 | Menüdeki ekranlar (sırasıyla) |
+| Ctrl+1 … Ctrl+9 | Menüdeki ekranlar (sırasıyla; Personel atlanır, onun tuşu F6'dır) |
 | Yukarı / aşağı ok | Listede gezin |
 | Page Up / Page Down | 10 satır atla |
 | Home / End | Listenin başı / sonu |
@@ -101,13 +101,15 @@ Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; f
 | Tab / Shift+Tab | Sonraki / önceki alan |
 | Ctrl+S | Formu veya faturayı kaydet |
 | Esc | Pencereyi kapat |
+| Ctrl++ / Ctrl+- | Arayüzü büyüt / küçült |
+| Ctrl+0 | Yakınlaştırmayı sıfırla |
 
 ## Hesaplama kuralları
 
 - **Maliyet:** hareketli ortalama. Satış anındaki ortalama alış fiyatı maliyet sayılır. Örnek: 100 kg 300 TL ve 100 kg 400 TL alış → ortalama 350 TL; 50 kg 500 TL'ye satılırsa brüt kâr 7.500 TL. Kâr hesabında tutarlar KDV hariçtir.
 - **Cari bakiye:** `+` cari bize borçlu, `−` biz borçluyuz.
 - **Vadesi geçenler:** ödemeler en eski vadeli belgeden başlayarak kapatılır; kalan ve vadesi geçen tutarlar kırmızı gösterilir. Vadesi "Belirsiz" olan faturalar hiçbir zaman gecikmiş sayılmaz; yaşlandırma raporunda ayrı sütunda görünür.
-- **Vade takibi:** Ayarlar'dan kapatılabilir. Kapalıyken vade alanları, vadesi geçen uyarıları ve yaşlandırma raporları gizlenir; ana panelde vade listeleri yerine en yüksek alacak ve borç bakiyeleri gösterilir. Kayıtlı vadeler silinmez.
+- **Vade takibi:** Ayarlar'dan kapatılabilir. Kapalıyken faturalardaki ve carilerdeki vade alanları, vadesi geçen uyarıları ve yaşlandırma raporları gizlenir; ana panelde vade listeleri yerine en yüksek alacak ve borç bakiyeleri gösterilir. Çek ve senet ekranındaki vadeler görünmeye devam eder. Kayıtlı vadeler silinmez; kapalıyken girilen açık hesap faturaları vadesi "Belirsiz" olarak kaydedilir.
 - **KDV:** hesaplanan (satış) − indirilecek (alış ve gider) = ödenecek ya da devreden KDV.
 - **Çek/senet:** alınan evrak girildiğinde müşteri borcu düşer, tahsil edilince para hesaba girer; ciro edilince tedarikçi borcu düşer; karşılıksız veya iade olursa müşteri borcu geri gelir. Verilen evrak tedarikçi borcunu düşürür, ödendiğinde para hesaptan çıkar.
 - **Personel:** kalan = maaş + iade − avans − ödeme. Avans ve ödeme kasadan veya bankadan çıkar ama gider sayılmaz; gider, maaşın kendisidir ve ait olduğu aya yazılır. İşe giriş ve ayrılış ayında maaş 30 gün üzerinden önerilir, tutar değiştirilebilir.
@@ -120,7 +122,7 @@ Kurulum gerekmez. İlk iş olarak **Ayarlar → Firma bilgileri**'ni doldurun; f
 | Linux | `~/.local/share/Masat/` |
 | Windows | `%APPDATA%\Masat\` |
 
-Klasörde `masat.db` (tüm kayıtlar, SQLite), `PDF/`, `Excel/` ve `Yedekler/` bulunur. **Ayarlar → Şimdi yedek al** ile yedek alın ve yedekleri düzenli olarak başka bir diske de kopyalayın. Geri yükleme öncesinde program otomatik bir güvenlik yedeği alır.
+Klasörde `masat.db` (tüm kayıtlar, SQLite), `PDF/`, `Excel/` ve `Yedekler/` bulunur. **Ayarlar → Şimdi yedek al** ile yedek alın ve yedekleri düzenli olarak başka bir diske de kopyalayın. Geri yüklemek için **Ayarlar → Yedekleme** listesinde yedeğin yanındaki **Geri yükle** düğmesine basın; listede `Yedekler` klasöründeki en yeni 15 yedek görünür. Başka bir diskteki veya bilgisayardaki yedeği önce veri klasöründeki `Yedekler` klasörüne kopyalayın (klasör yoksa oluşturun). Geri yükleme öncesinde program otomatik bir güvenlik yedeği alır.
 
 ### Şifreleme
 
@@ -130,7 +132,7 @@ Klasörde `masat.db` (tüm kayıtlar, SQLite), `PDF/`, `Excel/` ve `Yedekler/` b
 - **Parolanızı ve kurtarma kodunuzu birlikte kaybederseniz kayıtlarınız hiçbir şekilde açılamaz.**
 - Şifreli yedekler `.masat` uzantılıdır ve alındıkları günkü parola veya kurtarma koduyla açılır. Eski `.db` yedekleri de geri yüklenebilir.
 - Veri klasöründeki `masat.anahtar` ve `masat.anahtar.yedek` dosyalarını silmeyin; veritabanı onlarsız açılamaz.
-- PDF ve Excel dosyaları ile şifrelemeden önce alınmış yedekler şifresizdir. Eski yedekleri Ayarlar'dan silebilirsiniz; USB bellekteki kopyaları kendiniz silmelisiniz.
+- PDF ve Excel dosyaları ile şifrelemeden önce alınmış yedekler şifresizdir. Şifreleme açılırken program da `Yedekler` klasörüne şifresiz bir güvenlik yedeği (`…_sifreleme_oncesi.db`) koyar. Programın şifreli açıldığını gördükten sonra bunları **Ayarlar → Şifresiz yedekleri sil** ile silin; USB bellekteki kopyaları kendiniz silmelisiniz.
 
 ### Kullanıcılar
 
@@ -139,7 +141,7 @@ Aynı bilgisayarı birkaç kişi sırayla kullanıyorsa **Ayarlar → Kullanıc�
 | | Yönetici | Muhasebe | Satış |
 |---|:-:|:-:|:-:|
 | Satış ve satış iadesi faturası, cari kartı, tahsilat | ✓ | ✓ | ✓ |
-| Alış, ödeme, virman, çek-senet, gider, personel, stok düzeltme | ✓ | ✓ | |
+| Alış, ödeme, virman, çek-senet, gider, personel, stok kartı ve stok düzeltme | ✓ | ✓ | |
 | Kayıt silme | ✓ | ✓ | |
 | Maliyet, kâr, kasa bakiyesi, raporlar | ✓ | ✓ | |
 | Firma bilgileri, genel ayarlar, yedek alma | ✓ | ✓ | |
@@ -166,7 +168,7 @@ cargo run --release
 |---|---|
 | `cargo test` | Testleri çalıştırır |
 | `cargo build --release` | Bu sistem için program üretir (`target/release/`) |
-| `cargo build --release --target x86_64-pc-windows-gnu` | Linux'ta Windows programı üretir (mingw-w64 gerekir) |
+| `cargo build --release --target x86_64-pc-windows-gnu` | Linux'ta Windows programı üretir (mingw-w64 ve `rustup target add x86_64-pc-windows-gnu` gerekir) |
 
 Linux'ta derlerken X11/Wayland geliştirme paketleri gerekebilir (Debian/Ubuntu: `libxkbcommon-dev libwayland-dev`).
 
@@ -184,6 +186,7 @@ src/
 ├── pdf.rs       PDF üretimi (fatura, makbuz, rapor)
 ├── util.rs      tarih, sayı ve metin yardımcıları
 ├── testler.rs   testler
+├── demo.rs      örnek veri ve ekran görüntüsü kipi (yalnızca geliştirme sürümünde)
 └── ekran/       her ekran ayrı dosyada
 ```
 

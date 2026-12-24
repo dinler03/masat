@@ -34,6 +34,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 Geliştirme sürümünde, örnek veriyle her ekranın görüntüsünü kaydedip kapanan bir mod vardır. Gerçek verilerinize dokunmaması için mutlaka geçici bir klasör gösterin:
 
 ```bash
+mkdir -p /tmp/masat-deneme/ekran
 XDG_DATA_HOME=/tmp/masat-deneme/veri MASAT_EKRAN=/tmp/masat-deneme/ekran cargo run
 ```
 
@@ -48,7 +49,7 @@ Arayüzde değişiklik yaptıysanız, çekme isteğine ilgili ekranın önce/son
 - **Silme işlemleri:** kullanıcı onayı olmadan hiçbir kayıt silinmemelidir (`App::onayla`).
 - **Yetki ve işlem kaydı:** veritabanına yazan her yeni işlem `src/db.rs` içinde yetkiyi denetlemeli ve aynı işlemde (transaction) işlem kaydına yazmalıdır. Yeni bir ekran veya düğme, `src/yetki.rs` içindeki rollere göre gösterilmelidir.
 - **PDF metni:** Türkçe harfler dışında Latin-1'de olmayan karakterler (₺, emoji) PDF'te `?` olarak çıkar; "TL" kullanın.
-- **Yeni rapor:** `src/rapor.rs` içine bir fonksiyon ve `src/ekran/raporlar.rs` içine bir satır eklemek yeterlidir; ekran, PDF ve Excel çıktısı aynı yapıdan üretilir.
+- **Yeni rapor:** `src/rapor.rs` içine bir fonksiyon yazın; `src/ekran/raporlar.rs` içinde `TURLER` listesinin sonuna adını (dizi uzunluğunu da artırarak) ve `match app.rap.tur` bölümüne çağrısını ekleyin. Tarih aralığı kullanmayan raporu `tarihli` koşuluna da yazın. Ekran, PDF ve Excel çıktısı aynı yapıdan üretilir.
 
 Kaynak kodun düzeni için README'deki [Kaynaktan derleme](README.md#kaynaktan-derleme) bölümüne bakın.
 
@@ -58,6 +59,7 @@ Kaynak kodun düzeni için README'deki [Kaynaktan derleme](README.md#kaynaktan-d
 2. Değişikliğinizi yapın; `cargo test`, `cargo fmt --check` ve `cargo clippy --all-targets -- -D warnings` temiz geçsin.
 3. Kullanıcıyı etkileyen değişiklikleri [CHANGELOG.md](CHANGELOG.md) dosyasındaki "Yayımlanmamış" başlığı altına ekleyin.
 4. Çekme isteğini açın ve şablondaki soruları yanıtlayın.
+5. GitHub'daki `Test (Ubuntu 22.04)` ve `Test (Windows)` denetimleri geçmeden çekme isteği birleştirilemez; biri başarısız olursa düzeltmeyi aynı dala gönderin.
 
 ## Lisans
 
@@ -71,4 +73,4 @@ cargo deny check
 cargo audit --deny unsound --deny yanked
 ```
 
-`cargo deny check` bilinen güvenlik açıklarını ve lisansları `deny.toml` kurallarına göre denetler; `cargo audit` kilit dosyasındaki bütün paketleri güvenlik açıklarına karşı tarar. Aynı denetimler, bağımlılıklar değişince ve haftada bir GitHub'da da yapılır.
+`cargo deny check` bilinen güvenlik açıklarını ve lisansları `deny.toml` kurallarına göre denetler; `cargo audit` kilit dosyasındaki bütün paketleri güvenlik açıklarına karşı tarar. Bu iki araç Rust ile birlikte gelmez; `cargo install --locked cargo-deny cargo-audit` ile kurulur. Aynı denetimler, bağımlılıklar değişince ve haftada bir GitHub'da da yapılır. Dependabot haftalık sürüm güncellemeleri ve gerektiğinde güvenlik güncellemeleri için çekme isteği açar; CodeQL kodu güvenlik açıklarına karşı tarar.
