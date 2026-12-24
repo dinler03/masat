@@ -11,14 +11,14 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [ab_glyph](https://github.com/alexheretic/ab-glyph) | 0.2.33 | Apache-2.0 |
 | [ab_glyph_rasterizer](https://github.com/alexheretic/ab-glyph) | 0.1.10 | Apache-2.0 |
 | [accesskit](https://github.com/AccessKit/accesskit) | 0.25.2 | MIT OR Apache-2.0 |
-| [accesskit_atspi_common](https://github.com/AccessKit/accesskit) | 0.21.1 | MIT OR Apache-2.0 |
-| [accesskit_consumer](https://github.com/AccessKit/accesskit) | 0.39.2 | MIT OR Apache-2.0 |
-| [accesskit_unix](https://github.com/AccessKit/accesskit) | 0.24.1 | MIT OR Apache-2.0 |
-| [accesskit_windows](https://github.com/AccessKit/accesskit) | 0.35.2 | MIT OR Apache-2.0 |
-| [accesskit_winit](https://github.com/AccessKit/accesskit) | 0.34.2 | Apache-2.0 |
+| [accesskit_atspi_common](https://github.com/AccessKit/accesskit) | 0.21.2 | MIT OR Apache-2.0 |
+| [accesskit_consumer](https://github.com/AccessKit/accesskit) | 0.39.3 | MIT OR Apache-2.0 |
+| [accesskit_unix](https://github.com/AccessKit/accesskit) | 0.24.2 | MIT OR Apache-2.0 |
+| [accesskit_windows](https://github.com/AccessKit/accesskit) | 0.35.3 | MIT OR Apache-2.0 |
+| [accesskit_winit](https://github.com/AccessKit/accesskit) | 0.34.3 | Apache-2.0 |
 | [adler2](https://github.com/oyvindln/adler2) | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
 | [aead](https://github.com/RustCrypto/traits) | 0.6.1 | MIT OR Apache-2.0 |
-| [ahash](https://github.com/tkaitchuck/ahash) | 0.8.15 | MIT OR Apache-2.0 |
+| [ahash](https://github.com/tkaitchuck/ahash) | 0.8.17 | MIT OR Apache-2.0 |
 | [allocator-api2](https://github.com/zakarumych/allocator-api2) | 0.2.22 | MIT OR Apache-2.0 |
 | [arboard](https://github.com/1Password/arboard) | 3.7.0 | MIT OR Apache-2.0 |
 | [argon2](https://github.com/RustCrypto/password-hashes) | 0.6.0 | MIT OR Apache-2.0 |
@@ -29,11 +29,11 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [async-broadcast](https://github.com/smol-rs/async-broadcast) | 0.7.2 | MIT OR Apache-2.0 |
 | [async-channel](https://github.com/smol-rs/async-channel) | 2.5.0 | Apache-2.0 OR MIT |
 | [async-executor](https://github.com/smol-rs/async-executor) | 1.14.1 | Apache-2.0 OR MIT |
-| [async-io](https://github.com/smol-rs/async-io) | 2.6.0 | Apache-2.0 OR MIT |
+| [async-io](https://github.com/smol-rs/async-io) | 2.7.0 | Apache-2.0 OR MIT |
 | [async-lock](https://github.com/smol-rs/async-lock) | 3.5.0 | Apache-2.0 OR MIT |
-| [async-process](https://github.com/smol-rs/async-process) | 2.5.0 | Apache-2.0 OR MIT |
-| [async-signal](https://github.com/smol-rs/async-signal) | 0.2.14 | Apache-2.0 OR MIT |
-| [async-task](https://github.com/smol-rs/async-task) | 4.7.1 | Apache-2.0 OR MIT |
+| [async-process](https://github.com/smol-rs/async-process) | 2.6.0 | Apache-2.0 OR MIT |
+| [async-signal](https://github.com/smol-rs/async-signal) | 0.2.15 | Apache-2.0 OR MIT |
+| [async-task](https://github.com/smol-rs/async-task) | 4.8.0 | Apache-2.0 OR MIT |
 | [atomic-waker](https://github.com/smol-rs/atomic-waker) | 1.1.2 | Apache-2.0 OR MIT |
 | [atspi](https://github.com/odilia-app/atspi) | 0.29.0 | Apache-2.0 OR MIT |
 | [atspi-common](https://github.com/odilia-app/atspi) | 0.13.0 | Apache-2.0 OR MIT |
@@ -50,12 +50,12 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [calloop](https://github.com/Smithay/calloop) | 0.13.0 | MIT |
 | [calloop](https://github.com/Smithay/calloop) | 0.14.5 | MIT |
 | [calloop-wayland-source](https://github.com/smithay/calloop-wayland-source) | 0.3.0 | MIT |
-| [calloop-wayland-source](https://github.com/smithay/calloop-wayland-source) | 0.4.1 | MIT |
+| [calloop-wayland-source](https://github.com/smithay/calloop-wayland-source) | 0.4.2 | MIT |
 | [cfg-if](https://github.com/rust-lang/cfg-if) | 1.0.5 | MIT OR Apache-2.0 |
 | [chacha20](https://github.com/RustCrypto/stream-ciphers) | 0.10.2 | MIT OR Apache-2.0 |
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | 0.11.0 | Apache-2.0 OR MIT |
 | [cipher](https://github.com/RustCrypto/traits) | 0.5.3 | MIT OR Apache-2.0 |
-| [clipboard-win](https://github.com/DoumanAsh/clipboard-win) | 5.4.3 | BSL-1.0 |
+| [clipboard-win](https://github.com/DoumanAsh/clipboard-win) | 5.5.1 | BSL-1.0 |
 | [cmov](https://github.com/RustCrypto/utils) | 0.5.4 | Apache-2.0 OR MIT |
 | [codespan-reporting](https://github.com/brendanzab/codespan) | 0.13.1 | Apache-2.0 |
 | [color](https://github.com/linebender/color) | 0.3.3 | Apache-2.0 OR MIT |
@@ -64,26 +64,26 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [crc32fast](https://github.com/srijs/rust-crc32fast) | 1.5.6 | MIT OR Apache-2.0 |
 | [crossbeam-utils](https://github.com/crossbeam-rs/crossbeam) | 0.8.23 | MIT OR Apache-2.0 |
 | [crypto-common](https://github.com/RustCrypto/traits) | 0.2.2 | MIT OR Apache-2.0 |
-| [ctutils](https://github.com/RustCrypto/utils) | 0.4.4 | Apache-2.0 OR MIT |
+| [ctutils](https://github.com/RustCrypto/utils) | 0.4.9 | Apache-2.0 OR MIT |
 | [cursor-icon](https://github.com/rust-windowing/cursor-icon) | 1.2.0 | MIT OR Apache-2.0 OR Zlib |
 | [digest](https://github.com/RustCrypto/traits) | 0.11.3 | MIT OR Apache-2.0 |
 | [dlib](https://github.com/elinorbgr/dlib) | 0.5.3 | MIT |
 | [downcast-rs](https://github.com/marcianx/downcast-rs) | 1.2.1 | MIT/Apache-2.0 |
 | [dpi](https://github.com/rust-windowing/winit) | 0.1.2 | Apache-2.0 AND MIT |
-| [ecolor](https://github.com/emilk/egui) | 0.37.0 | MIT OR Apache-2.0 |
-| [eframe](https://github.com/emilk/egui/tree/main/crates/eframe) | 0.37.0 | MIT OR Apache-2.0 |
-| [egui](https://github.com/emilk/egui) | 0.37.0 | MIT OR Apache-2.0 |
-| [egui-wgpu](https://github.com/emilk/egui/tree/main/crates/egui-wgpu) | 0.37.0 | MIT OR Apache-2.0 |
-| [egui-winit](https://github.com/emilk/egui/tree/main/crates/egui-winit) | 0.37.0 | MIT OR Apache-2.0 |
-| [egui_extras](https://github.com/emilk/egui) | 0.37.0 | MIT OR Apache-2.0 |
-| [egui_system_font_provider](https://github.com/emilk/egui/tree/main/crates/egui_system_font_provider) | 0.37.0 | MIT OR Apache-2.0 |
+| [ecolor](https://github.com/emilk/egui) | 0.38.1 | MIT OR Apache-2.0 |
+| [eframe](https://github.com/emilk/egui/tree/main/crates/eframe) | 0.38.1 | MIT OR Apache-2.0 |
+| [egui](https://github.com/emilk/egui) | 0.38.1 | MIT OR Apache-2.0 |
+| [egui-wgpu](https://github.com/emilk/egui/tree/main/crates/egui-wgpu) | 0.38.1 | MIT OR Apache-2.0 |
+| [egui-winit](https://github.com/emilk/egui/tree/main/crates/egui-winit) | 0.38.1 | MIT OR Apache-2.0 |
+| [egui_extras](https://github.com/emilk/egui) | 0.38.1 | MIT OR Apache-2.0 |
+| [egui_system_font_provider](https://github.com/emilk/egui/tree/main/crates/egui_system_font_provider) | 0.38.1 | MIT OR Apache-2.0 |
 | [either](https://github.com/rayon-rs/either) | 1.19.0 | MIT OR Apache-2.0 |
-| [emath](https://github.com/emilk/egui/tree/main/crates/emath) | 0.37.0 | MIT OR Apache-2.0 |
+| [emath](https://github.com/emilk/egui/tree/main/crates/emath) | 0.38.1 | MIT OR Apache-2.0 |
 | [endi](https://github.com/zeenix/endi) | 1.1.1 | MIT |
 | [enum-map](https://codeberg.org/sugar700/enum-map) | 3.1.0 | MIT OR Apache-2.0 |
 | [enumflags2](https://github.com/meithecatte/enumflags2) | 0.7.12 | MIT OR Apache-2.0 |
-| [epaint](https://github.com/emilk/egui/tree/main/crates/epaint) | 0.37.0 | MIT OR Apache-2.0 |
-| [epaint_default_fonts](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts) | 0.37.0 | (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0 |
+| [epaint](https://github.com/emilk/egui/tree/main/crates/epaint) | 0.38.1 | MIT OR Apache-2.0 |
+| [epaint_default_fonts](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts) | 0.38.1 | (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0 |
 | [equivalent](https://github.com/indexmap-rs/equivalent) | 1.0.3 | Apache-2.0 OR MIT |
 | [errno](https://github.com/lambda-fairy/rust-errno) | 0.3.15 | MIT OR Apache-2.0 |
 | [error-code](https://github.com/DoumanAsh/error-code) | 3.4.0 | BSL-1.0 |
@@ -94,32 +94,32 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [fallible-streaming-iterator](https://github.com/sfackler/fallible-streaming-iterator) | 0.1.9 | MIT/Apache-2.0 |
 | [fastrand](https://github.com/smol-rs/fastrand) | 2.5.0 | Apache-2.0 OR MIT |
 | [fdeflate](https://github.com/image-rs/fdeflate) | 0.3.7 | MIT OR Apache-2.0 |
-| [fearless_simd](https://github.com/linebender/fearless_simd) | 0.4.1 | Apache-2.0 OR MIT |
+| [fearless_simd](https://github.com/linebender/fearless_simd) | 1.4.0 | Apache-2.0 OR MIT |
 | [fixedbitset](https://github.com/petgraph/fixedbitset) | 0.5.9 | MIT OR Apache-2.0 |
 | [flate2](https://github.com/rust-lang/flate2-rs) | 1.1.11 | MIT OR Apache-2.0 |
 | [foldhash](https://github.com/orlp/foldhash) | 0.1.5 | Zlib |
 | [foldhash](https://github.com/orlp/foldhash) | 0.2.0 | Zlib |
 | [font-types](https://github.com/googlefonts/fontations) | 0.12.7 | MIT OR Apache-2.0 |
-| [fontique](https://github.com/linebender/parley) | 0.11.1 | Apache-2.0 OR MIT |
+| [fontique](https://github.com/linebender/parley) | 0.13.0 | Apache-2.0 OR MIT |
 | [form_urlencoded](https://github.com/servo/rust-url) | 1.2.3 | MIT OR Apache-2.0 |
 | [futures-core](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 |
 | [futures-io](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 |
-| [futures-lite](https://github.com/smol-rs/futures-lite) | 2.6.1 | Apache-2.0 OR MIT |
+| [futures-lite](https://github.com/smol-rs/futures-lite) | 2.7.0 | Apache-2.0 OR MIT |
 | [futures-task](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 |
 | [futures-util](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 |
 | [gethostname](https://codeberg.org/swsnr/gethostname.rs.git) | 1.1.0 | Apache-2.0 |
-| [getrandom](https://github.com/rust-random/getrandom) | 0.4.3 | MIT OR Apache-2.0 |
-| [glifo](https://github.com/linebender/vello) | 0.3.0 | Apache-2.0 OR MIT |
+| [getrandom](https://github.com/rust-random/getrandom) | 0.4.4 | MIT OR Apache-2.0 |
+| [glifo](https://github.com/linebender/vello) | 0.5.0 | Apache-2.0 OR MIT |
 | [glow](https://github.com/grovesNL/glow) | 0.17.0 | MIT OR Apache-2.0 OR Zlib |
 | [glutin_wgl_sys](https://github.com/rust-windowing/glutin) | 0.6.1 | Apache-2.0 |
 | [gpu-allocator](https://github.com/Traverse-Research/gpu-allocator) | 0.28.0 | MIT OR Apache-2.0 |
 | [guillotiere](https://github.com/nical/guillotiere) | 0.7.0 | MIT/Apache-2.0 |
 | [half](https://github.com/VoidStarKat/half-rs) | 2.7.1 | MIT OR Apache-2.0 |
-| [harfrust](https://github.com/harfbuzz/harfrust) | 0.12.0 | MIT |
+| [harfrust](https://github.com/harfbuzz/harfrust) | 0.15.0 | MIT |
 | [hashbrown](https://github.com/rust-lang/hashbrown) | 0.15.5 | MIT OR Apache-2.0 |
 | [hashbrown](https://github.com/rust-lang/hashbrown) | 0.16.1 | MIT OR Apache-2.0 |
 | [hashbrown](https://github.com/rust-lang/hashbrown) | 0.17.2 | MIT OR Apache-2.0 |
-| [hashlink](https://github.com/djc/hashlink) | 0.12.2 | MIT OR Apache-2.0 |
+| [hashlink](https://github.com/djc/hashlink) | 0.12.3 | MIT OR Apache-2.0 |
 | [hex](https://github.com/KokaKiwi/rust-hex) | 0.4.3 | MIT OR Apache-2.0 |
 | [hybrid-array](https://github.com/RustCrypto/hybrid-array) | 0.4.16 | MIT OR Apache-2.0 |
 | [icu_collections](https://github.com/unicode-org/icu4x) | 2.4.0 | Unicode-3.0 |
@@ -132,28 +132,28 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [idna](https://github.com/servo/rust-url/) | 1.1.0 | MIT OR Apache-2.0 |
 | [idna_adapter](https://github.com/hsivonen/idna_adapter) | 1.2.2 | Apache-2.0 OR MIT |
 | [image](https://github.com/image-rs/image) | 0.25.10 | MIT OR Apache-2.0 |
-| [indexmap](https://github.com/indexmap-rs/indexmap) | 2.14.2 | Apache-2.0 OR MIT |
+| [indexmap](https://github.com/indexmap-rs/indexmap) | 2.15.0 | Apache-2.0 OR MIT |
 | [inout](https://github.com/RustCrypto/utils) | 0.2.6 | MIT OR Apache-2.0 |
 | [itertools](https://github.com/rust-itertools/itertools) | 0.15.0 | MIT OR Apache-2.0 |
 | [khronos-egl](https://github.com/timothee-haudebourg/khronos-egl) | 6.0.0 | MIT/Apache-2.0 |
-| [kurbo](https://github.com/linebender/kurbo) | 0.13.1 | Apache-2.0 OR MIT |
-| [libc](https://github.com/rust-lang/libc) | 0.2.191 | MIT OR Apache-2.0 |
+| [kurbo](https://github.com/linebender/kurbo) | 0.13.2 | Apache-2.0 OR MIT |
+| [libc](https://github.com/rust-lang/libc) | 0.2.192 | MIT OR Apache-2.0 |
 | [libloading](https://github.com/nagisa/rust_libloading/) | 0.8.9 | ISC |
 | [libm](https://github.com/rust-lang/compiler-builtins) | 0.2.16 | MIT |
-| [libsqlite3-sys](https://github.com/rusqlite/rusqlite) | 0.40.0 | MIT |
+| [libsqlite3-sys](https://github.com/rusqlite/rusqlite) | 0.41.0 | MIT |
 | [linebender_resource_handle](https://github.com/linebender/raw_resource_handle) | 0.1.1 | Apache-2.0 OR MIT |
 | [linux-raw-sys](https://github.com/sunfishcode/linux-raw-sys) | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | [linux-raw-sys](https://github.com/sunfishcode/linux-raw-sys) | 0.4.15 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | [litemap](https://github.com/unicode-org/icu4x) | 0.8.3 | Unicode-3.0 |
 | [lock_api](https://github.com/Amanieu/parking_lot) | 0.4.14 | MIT OR Apache-2.0 |
 | [log](https://github.com/rust-lang/log) | 0.4.35 | MIT OR Apache-2.0 |
-| [memchr](https://github.com/BurntSushi/memchr) | 2.8.3 | Unlicense OR MIT |
+| [memchr](https://github.com/BurntSushi/memchr) | 2.8.4 | Unlicense OR MIT |
 | [memmap2](https://github.com/RazrFalcon/memmap2-rs) | 0.9.12 | MIT OR Apache-2.0 |
 | [mime](https://github.com/hyperium/mime) | 0.3.18 | MIT OR Apache-2.0 |
 | [mime_guess2](https://github.com/ttys3/mime_guess2) | 2.3.1 | MIT |
 | [miniz_oxide](https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide) | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
 | [miniz_oxide](https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide) | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
-| [moxcms](https://github.com/awxkee/moxcms.git) | 0.8.1 | BSD-3-Clause OR Apache-2.0 |
+| [moxcms](https://github.com/awxkee/moxcms.git) | 0.8.2 | BSD-3-Clause OR Apache-2.0 |
 | [naga](https://github.com/gfx-rs/wgpu) | 30.0.2 | MIT OR Apache-2.0 |
 | [naga-types](https://github.com/gfx-rs/wgpu) | 30.0.2 | MIT OR Apache-2.0 |
 | [nohash-hasher](https://github.com/paritytech/nohash-hasher) | 0.2.0 | Apache-2.0 OR MIT |
@@ -162,13 +162,13 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [once_cell](https://github.com/matklad/once_cell) | 1.21.4 | MIT OR Apache-2.0 |
 | [openssl-sys](https://github.com/rust-openssl/rust-openssl) | 0.9.119 | MIT |
 | [ordered-float](https://github.com/reem/rust-ordered-float) | 5.5.1 | MIT |
-| [ordered-stream](https://github.com/danieldg/ordered-stream) | 0.2.0 | MIT OR Apache-2.0 |
-| [os_pipe](https://github.com/oconnor663/os_pipe.rs) | 1.2.3 | MIT |
+| [ordered-stream](https://github.com/z-galaxy/ordered-stream) | 0.2.1 | MIT OR Apache-2.0 |
+| [os_pipe](https://github.com/oconnor663/os_pipe.rs) | 1.2.4 | MIT |
 | [owned_ttf_parser](https://github.com/alexheretic/owned-ttf-parser) | 0.25.3 | Apache-2.0 |
 | [parking](https://github.com/smol-rs/parking) | 2.2.1 | Apache-2.0 OR MIT |
 | [parking_lot](https://github.com/Amanieu/parking_lot) | 0.12.5 | MIT OR Apache-2.0 |
 | [parking_lot_core](https://github.com/Amanieu/parking_lot) | 0.9.12 | MIT OR Apache-2.0 |
-| [parlance](https://github.com/linebender/parley) | 0.1.1 | Apache-2.0 OR MIT |
+| [parlance](https://github.com/linebender/parley) | 0.1.2 | Apache-2.0 OR MIT |
 | [password-hash](https://github.com/RustCrypto/traits) | 0.6.1 | MIT OR Apache-2.0 |
 | [peniko](https://github.com/linebender/peniko) | 0.6.1 | Apache-2.0 OR MIT |
 | [percent-encoding](https://github.com/servo/rust-url/) | 2.3.2 | MIT OR Apache-2.0 |
@@ -180,7 +180,7 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [piper](https://github.com/smol-rs/piper) | 0.2.5 | MIT OR Apache-2.0 |
 | [png](https://github.com/image-rs/image-png) | 0.18.1 | MIT OR Apache-2.0 |
 | [poll-promise](https://github.com/EmbarkStudios/poll-promise) | 0.3.0 | MIT OR Apache-2.0 |
-| [polling](https://github.com/smol-rs/polling) | 3.11.0 | Apache-2.0 OR MIT |
+| [polling](https://github.com/smol-rs/polling) | 3.12.0 | Apache-2.0 OR MIT |
 | [pollster](https://github.com/zesterer/pollster) | 1.0.3 | MIT OR Apache-2.0 |
 | [poly1305](https://github.com/RustCrypto/universal-hashes) | 0.9.1 | Apache-2.0 OR MIT |
 | [polycool](https://github.com/linebender/kurbo) | 0.4.0 | MIT OR Apache-2.0 |
@@ -188,30 +188,30 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [presser](https://github.com/EmbarkStudios/presser) | 0.3.1 | MIT OR Apache-2.0 |
 | [proc-macro2](https://github.com/dtolnay/proc-macro2) | 1.0.107 | MIT OR Apache-2.0 |
 | [profiling](https://github.com/aclysma/profiling) | 1.0.18 | MIT OR Apache-2.0 |
-| [pxfm](https://github.com/awxkee/pxfm) | 0.1.30 | BSD-3-Clause OR Apache-2.0 |
+| [pxfm](https://github.com/awxkee/pxfm) | 0.2.3 | BSD-3-Clause OR Apache-2.0 |
 | [quote](https://github.com/dtolnay/quote) | 1.0.47 | MIT OR Apache-2.0 |
 | [rand_core](https://github.com/rust-random/rand_core) | 0.10.1 | MIT OR Apache-2.0 |
 | [range-alloc](https://github.com/gfx-rs/range-alloc) | 0.1.5 | MIT OR Apache-2.0 |
 | [raw-window-handle](https://github.com/rust-windowing/raw-window-handle) | 0.6.2 | MIT OR Apache-2.0 OR Zlib |
-| [read-fonts](https://github.com/googlefonts/fontations) | 0.41.0 | MIT OR Apache-2.0 |
+| [read-fonts](https://github.com/googlefonts/fontations) | 0.46.0 | MIT OR Apache-2.0 |
 | [renderdoc-sys](https://github.com/ebkalderon/renderdoc-rs) | 1.1.0 | MIT OR Apache-2.0 |
-| [rusqlite](https://github.com/rusqlite/rusqlite) | 0.43.0 | MIT |
+| [rusqlite](https://github.com/rusqlite/rusqlite) | 0.44.0 | MIT |
 | [rustc-hash](https://github.com/rust-lang-nursery/rustc-hash) | 1.1.0 | Apache-2.0/MIT |
-| [rustc-hash](https://github.com/rust-lang/rustc-hash) | 2.1.3 | Apache-2.0 OR MIT |
+| [rustc-hash](https://github.com/rust-lang/rustc-hash) | 2.1.5 | Apache-2.0 OR MIT |
 | [rustix](https://github.com/bytecodealliance/rustix) | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| [rustix](https://github.com/bytecodealliance/rustix) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| [rustix](https://github.com/bytecodealliance/rustix) | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | [scoped-tls](https://github.com/alexcrichton/scoped-tls) | 1.0.1 | MIT/Apache-2.0 |
 | [scopeguard](https://github.com/bluss/scopeguard) | 1.2.0 | MIT OR Apache-2.0 |
 | [sctk-adwaita](https://github.com/PolyMeilex/sctk-adwaita) | 0.10.1 | MIT |
 | [self_cell](https://github.com/Voultapher/self_cell) | 1.3.0 | Apache-2.0 OR GPL-2.0-only |
 | [serde](https://github.com/serde-rs/serde) | 1.0.230 | MIT OR Apache-2.0 |
 | [serde_core](https://github.com/serde-rs/serde) | 1.0.230 | MIT OR Apache-2.0 |
-| [signal-hook-registry](https://github.com/vorner/signal-hook) | 1.4.8 | MIT OR Apache-2.0 |
+| [signal-hook-registry](https://github.com/vorner/signal-hook) | 1.4.9 | MIT OR Apache-2.0 |
 | [simd-adler32](https://github.com/mcountryman/simd-adler32) | 0.3.10 | MIT |
-| [siphasher](https://github.com/jedisct1/rust-siphash) | 1.0.4 | MIT OR Apache-2.0 |
-| [skrifa](https://github.com/googlefonts/fontations) | 0.44.0 | MIT OR Apache-2.0 |
+| [siphasher](https://github.com/jedisct1/rust-siphash) | 1.0.6 | MIT OR Apache-2.0 |
+| [skrifa](https://github.com/googlefonts/fontations) | 0.49.0 | MIT OR Apache-2.0 |
 | [slab](https://github.com/tokio-rs/slab) | 0.4.12 | MIT |
-| [smallvec](https://github.com/smallvec/smallvec) | 1.16.6 | MIT OR Apache-2.0 |
+| [smallvec](https://github.com/smallvec/smallvec) | 1.16.7 | MIT OR Apache-2.0 |
 | [smithay-client-toolkit](https://github.com/smithay/client-toolkit) | 0.19.2 | MIT |
 | [smithay-client-toolkit](https://github.com/smithay/client-toolkit) | 0.20.0 | MIT |
 | [smithay-clipboard](https://github.com/smithay/smithay-clipboard) | 0.7.3 | MIT |
@@ -223,12 +223,12 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [syn](https://github.com/dtolnay/syn) | 3.0.10 | MIT OR Apache-2.0 |
 | [sys-locale](https://github.com/1Password/sys-locale) | 0.3.2 | MIT OR Apache-2.0 |
 | [thiserror](https://github.com/dtolnay/thiserror) | 1.0.69 | MIT OR Apache-2.0 |
-| [thiserror](https://github.com/dtolnay/thiserror) | 2.0.21 | MIT OR Apache-2.0 |
+| [thiserror](https://github.com/dtolnay/thiserror) | 2.0.24 | MIT OR Apache-2.0 |
 | [tiny-skia](https://github.com/RazrFalcon/tiny-skia) | 0.11.4 | BSD-3-Clause |
 | [tiny-skia-path](https://github.com/RazrFalcon/tiny-skia/tree/master/path) | 0.11.4 | BSD-3-Clause |
 | [tinystr](https://github.com/unicode-org/icu4x) | 0.8.5 | Unicode-3.0 |
-| [tracing](https://github.com/tokio-rs/tracing) | 0.1.44 | MIT |
-| [tracing-core](https://github.com/tokio-rs/tracing) | 0.1.36 | MIT |
+| [tracing](https://github.com/tokio-rs/tracing) | 0.1.45 | MIT |
+| [tracing-core](https://github.com/tokio-rs/tracing) | 0.1.37 | MIT |
 | [tree_magic_mini](https://github.com/mbrubeck/tree_magic/) | 3.2.2 | MIT |
 | [ttf-parser](https://github.com/harfbuzz/ttf-parser) | 0.25.1 | MIT OR Apache-2.0 |
 | [type-map](https://github.com/kardeiz/type-map) | 0.5.1 | MIT/Apache-2.0 |
@@ -238,15 +238,15 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [unicode-ident](https://github.com/dtolnay/unicode-ident) | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | [unicode-properties](https://github.com/unicode-rs/unicode-properties) | 0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | [unicode-script](https://github.com/unicode-rs/unicode-script) | 0.5.9 | MIT OR Apache-2.0 |
-| [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) | 1.13.3 | MIT OR Apache-2.0 |
+| [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) | 1.14.0 | MIT OR Apache-2.0 |
 | [unicode-width](https://github.com/unicode-rs/unicode-width) | 0.2.3 | MIT OR Apache-2.0 |
 | [universal-hash](https://github.com/RustCrypto/traits) | 0.6.1 | MIT OR Apache-2.0 |
 | [url](https://github.com/servo/rust-url) | 2.5.9 | MIT OR Apache-2.0 |
 | [utf8_iter](https://github.com/hsivonen/utf8_iter) | 1.1.0 | Apache-2.0 OR MIT |
 | [utf_types](https://github.com/hsivonen/utf_types) | 1.0.0 | Apache-2.0 OR MIT |
-| [uuid](https://github.com/uuid-rs/uuid) | 1.29.3 | Apache-2.0 OR MIT |
-| [vello_common](https://github.com/linebender/vello) | 0.2.0 | Apache-2.0 OR MIT |
-| [vello_cpu](https://github.com/linebender/vello) | 0.2.0 | Apache-2.0 OR MIT |
+| [uuid](https://github.com/uuid-rs/uuid) | 1.30.0 | Apache-2.0 OR MIT |
+| [vello_common](https://github.com/linebender/vello) | 0.4.0 | Apache-2.0 OR MIT |
+| [vello_cpu](https://github.com/linebender/vello) | 0.4.0 | Apache-2.0 OR MIT |
 | [wayland-backend](https://github.com/smithay/wayland-rs) | 0.3.17 | MIT |
 | [wayland-client](https://github.com/smithay/wayland-rs) | 0.31.15 | MIT |
 | [wayland-csd-frame](https://github.com/rust-windowing/wayland-csd-frame) | 0.3.0 | MIT |
@@ -258,7 +258,7 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [wayland-protocols-wlr](https://github.com/smithay/wayland-rs) | 0.3.12 | MIT |
 | [wayland-sys](https://github.com/smithay/wayland-rs) | 0.31.11 | MIT |
 | [web-time](https://github.com/daxpedda/web-time) | 1.1.0 | MIT OR Apache-2.0 |
-| [webbrowser](https://github.com/amodm/webbrowser-rs) | 1.2.7 | MIT OR Apache-2.0 |
+| [webbrowser](https://github.com/amodm/webbrowser-rs) | 1.2.8 | MIT OR Apache-2.0 |
 | [wgpu](https://github.com/gfx-rs/wgpu) | 30.0.2 | MIT OR Apache-2.0 |
 | [wgpu-core](https://github.com/gfx-rs/wgpu) | 30.0.2 | MIT OR Apache-2.0 |
 | [wgpu-core-deps-windows-linux-android](https://github.com/gfx-rs/wgpu) | 30.0.2 | MIT OR Apache-2.0 |
@@ -286,7 +286,7 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [x11-dl](https://github.com/AltF02/x11-rs.git) | 2.21.0 | MIT |
 | [x11rb](https://github.com/psychon/x11rb) | 0.13.2 | MIT OR Apache-2.0 |
 | [x11rb-protocol](https://github.com/psychon/x11rb) | 0.13.2 | MIT OR Apache-2.0 |
-| [xcursor](https://github.com/esposm03/xcursor-rs) | 0.3.11 | MIT |
+| [xcursor](https://github.com/esposm03/xcursor-rs) | 0.3.12 | MIT |
 | [xkbcommon-dl](https://github.com/rust-windowing/xkbcommon-dl) | 0.4.2 | MIT |
 | [xkeysym](https://github.com/notgull/xkeysym) | 0.2.1 | MIT OR Apache-2.0 OR Zlib |
 | [yeslogic-fontconfig-sys](https://github.com/yeslogic/fontconfig-rs) | 6.0.2 | MIT |
@@ -304,14 +304,14 @@ Bu dosya `araclar/lisanslar.py` ile üretilir; elle değiştirmeyin.
 | [zvariant](https://github.com/z-galaxy/zbus/) | 5.15.1 | MIT |
 | [zvariant_utils](https://github.com/z-galaxy/zbus/) | 4.2.0 | MIT |
 | [OpenSSL](https://www.openssl.org) | sürüm 4.1.0 | Apache-2.0 |
-| [SQLCipher](https://www.zetetic.net/sqlcipher/) | sürüm 4.20.0 | BSD-3-Clause |
+| [SQLCipher](https://www.zetetic.net/sqlcipher/) | sürüm 4.21.0 | BSD-3-Clause |
 | [Open Sans](https://fonts.google.com/specimen/Open+Sans) |  | Apache-2.0 |
 | [Rust standart kütüphanesi](https://github.com/rust-lang/rust) |  | MIT OR Apache-2.0 |
 | [SQLite](https://www.sqlite.org/copyright.html) (libsqlite3-sys içinde) |  | Kamu malı |
 
 ## Lisans metinleri
 
-### adler2 2.0.1, allocator-api2 0.2.22, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-signal 0.2.14, async-task 4.7.1, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, endi 1.1.1, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.6.1, glow 0.17.0, khronos-egl 6.0.0, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, pin-project-lite 0.2.19, piper 0.2.5, polling 3.11.0, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 1.1.0, rustc-hash 2.1.3, rustix 0.38.44, rustix 1.1.6, serde 1.0.230, serde_core 1.0.230, smol_str 0.2.2, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.21, unicode-ident 1.0.27, x11-dl 2.21.0, zbus-lockstep 0.5.2, zvariant_utils 4.2.0, siphasher 1.0.4, winnow 1.0.5
+### adler2 2.0.1, allocator-api2 0.2.22, async-channel 2.5.0, async-executor 1.14.1, async-io 2.7.0, async-lock 3.5.0, async-process 2.6.0, async-signal 0.2.15, async-task 4.8.0, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, endi 1.1.1, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.7.0, glow 0.17.0, khronos-egl 6.0.0, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, once_cell 1.21.4, ordered-stream 0.2.1, parking 2.2.1, pin-project-lite 0.2.19, piper 0.2.5, polling 3.12.0, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 1.1.0, rustc-hash 2.1.5, rustix 0.38.44, rustix 1.1.7, serde 1.0.230, serde_core 1.0.230, smol_str 0.2.2, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.24, unicode-ident 1.0.27, x11-dl 2.21.0, zbus-lockstep 0.5.2, zvariant_utils 4.2.0, siphasher 1.0.6, winnow 1.0.5
 
 ~~~~text
 Permission is hereby granted, free of charge, to any
@@ -466,7 +466,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### codespan-reporting 0.13.1, self_cell 1.3.0, gethostname 1.1.0, unicode-properties 0.1.5, accesskit_winit 0.34.2 (The AccessKit contributors), spirv 0.4.0+sdk-1.4.341.0 (Lei Zhang), Open Sans yazı tipi (Digitized data copyright (c) 2010-2011, Google Corporation)
+### codespan-reporting 0.13.1, self_cell 1.3.0, gethostname 1.1.0, unicode-properties 0.1.5, accesskit_winit 0.34.3 (The AccessKit contributors), spirv 0.4.0+sdk-1.4.341.0 (Lei Zhang), Open Sans yazı tipi (Digitized data copyright (c) 2010-2011, Google Corporation)
 
 ~~~~text
 Apache License
@@ -672,7 +672,7 @@ Apache License
    limitations under the License.
 ~~~~
 
-### eframe 0.37.0, egui 0.37.0, egui-winit 0.37.0, egui_system_font_provider 0.37.0, emath 0.37.0, epaint 0.37.0
+### eframe 0.38.1, egui 0.38.1, egui-winit 0.38.1, egui_system_font_provider 0.38.1, emath 0.38.1, epaint 0.38.1
 
 ~~~~text
 Copyright (c) Emil Ernerfeldt
@@ -696,7 +696,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### accesskit 0.25.2, accesskit_atspi_common 0.21.1, accesskit_consumer 0.39.2, accesskit_unix 0.24.1, accesskit_windows 0.35.2
+### accesskit 0.25.2, accesskit_atspi_common 0.21.2, accesskit_consumer 0.39.3, accesskit_unix 0.24.2, accesskit_windows 0.35.3
 
 ~~~~text
 Copyright (c) The AccessKit contributors
@@ -949,7 +949,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~
 
-### calloop-wayland-source 0.3.0, calloop-wayland-source 0.4.1, cursor-icon 1.2.0, wayland-csd-frame 0.3.0
+### calloop-wayland-source 0.3.0, calloop-wayland-source 0.4.2, cursor-icon 1.2.0, wayland-csd-frame 0.3.0
 
 ~~~~text
 Copyright (c) 2023 Kirill Chibisov
@@ -973,7 +973,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~
 
-### euclid 0.22.14, unicode-properties 0.1.5, unicode-segmentation 1.13.3, unicode-width 0.2.3
+### euclid 0.22.14, unicode-properties 0.1.5, unicode-segmentation 1.14.0, unicode-width 0.2.3
 
 ~~~~text
 Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -983,7 +983,7 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 ~~~~
 
-### fearless_simd 0.4.1, kurbo 0.13.1, peniko 0.6.1, polycool 0.4.0
+### fearless_simd 1.4.0, kurbo 0.13.2, peniko 0.6.1, polycool 0.4.0
 
 ~~~~text
 Copyright (c) 2018 Raph Levien
@@ -1394,7 +1394,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### font-types 0.12.7, read-fonts 0.41.0, skrifa 0.44.0
+### font-types 0.12.7, read-fonts 0.46.0, skrifa 0.49.0
 
 ~~~~text
 Copyright (c) 2019 Fontations Developers
@@ -1514,7 +1514,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### unicode-properties 0.1.5, unicode-segmentation 1.13.3, unicode-width 0.2.3
+### unicode-properties 0.1.5, unicode-segmentation 1.14.0, unicode-width 0.2.3
 
 ~~~~text
 Copyright (c) 2015 The Rust Project Developers
@@ -1574,7 +1574,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### byteorder-lite 0.1.0, memchr 2.8.3
+### byteorder-lite 0.1.0, memchr 2.8.4
 
 ~~~~text
 The MIT License (MIT)
@@ -1660,7 +1660,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### error-code 3.4.0, clipboard-win 5.4.3 (Douman)
+### error-code 3.4.0, clipboard-win 5.5.1 (Douman)
 
 ~~~~text
 Boost Software License - Version 1.0 - August 17th, 2003
@@ -1712,7 +1712,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ~~~~
 
-### libsqlite3-sys 0.40.0, rusqlite 0.43.0
+### libsqlite3-sys 0.41.0, rusqlite 0.44.0
 
 ~~~~text
 Copyright (c) 2014 The rusqlite developers
@@ -1799,7 +1799,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### moxcms 0.8.1, pxfm 0.1.30
+### moxcms 0.8.2, pxfm 0.2.3
 
 ~~~~text
 Apache License
@@ -2060,7 +2060,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### rustix 0.38.44, rustix 1.1.6
+### rustix 0.38.44, rustix 1.1.7
 
 ~~~~text
 Short version for non-lawyers:
@@ -2129,7 +2129,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~
 
-### tracing 0.1.44, tracing-core 0.1.36
+### tracing 0.1.45, tracing-core 0.1.37
 
 ~~~~text
 Copyright (c) 2019 Tokio Contributors
@@ -2189,7 +2189,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### vello_common 0.2.0, vello_cpu 0.2.0
+### vello_common 0.4.0, vello_cpu 0.4.0
 
 ~~~~text
 Copyright 2020 the Vello Authors
@@ -2454,7 +2454,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### SQLCipher 4.20.0
+### SQLCipher 4.21.0
 
 ~~~~text
 Copyright (c) 2025, ZETETIC LLC
@@ -2514,7 +2514,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### ahash 0.8.15
+### ahash 0.8.17
 
 ~~~~text
 Copyright (c) 2018 Tom Kaitchuck
@@ -3032,7 +3032,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### ctutils 0.4.4
+### ctutils 0.4.9
 
 ~~~~text
 Copyright (c) 2025-2026 The RustCrypto Project Developers
@@ -3203,7 +3203,7 @@ have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
 ~~~~
 
-### ecolor 0.37.0
+### ecolor 0.38.1
 
 ~~~~text
 Copyright (c) Emil Ernerfeldt, Andreas Reich
@@ -3227,7 +3227,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### egui-wgpu 0.37.0
+### egui-wgpu 0.38.1
 
 ~~~~text
 Copyright (c) Nils Hasenbanck, embotech, Emil Ernerfeldt
@@ -3251,7 +3251,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### egui_extras 0.37.0
+### egui_extras 0.38.1
 
 ~~~~text
 Copyright (c) Dominik Rössler, Emil Ernerfeldt, René Rössler
@@ -3319,7 +3319,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### epaint_default_fonts 0.37.0
+### epaint_default_fonts 0.38.1
 
 ~~~~text
 The work in the Hack project is Copyright 2018 Source Foundry Authors and licensed under the MIT License
@@ -3355,7 +3355,7 @@ THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
 Except as contained in this notice, the names of Gnome, the Gnome Foundation, and Bitstream Inc., shall not be used in advertising or otherwise to promote the sale, use or other dealings in this Font Software without prior written authorization from the Gnome Foundation or Bitstream Inc., respectively. For further information, contact: fonts at gnome dot org.
 ~~~~
 
-### epaint_default_fonts 0.37.0
+### epaint_default_fonts 0.38.1
 
 ~~~~text
 This Font Software is licensed under the SIL Open Font License,
@@ -3452,7 +3452,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ~~~~
 
-### epaint_default_fonts 0.37.0
+### epaint_default_fonts 0.38.1
 
 ~~~~text
 -------------------------------
@@ -3553,7 +3553,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER
 DEALINGS IN THE FONT SOFTWARE.
 ~~~~
 
-### epaint_default_fonts 0.37.0
+### epaint_default_fonts 0.38.1
 
 ~~~~text
 egui-icons.ttf
@@ -3581,7 +3581,7 @@ Regenerate with:
 The license is that of emoji-icon-font.ttf: see emoji-icon-font-mit-license.txt.
 ~~~~
 
-### epaint_default_fonts 0.37.0
+### epaint_default_fonts 0.38.1
 
 ~~~~text
 MIT License
@@ -3793,7 +3793,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### fontique 0.11.1
+### fontique 0.13.0
 
 ~~~~text
 Copyright 2024 the Parley Authors
@@ -3853,7 +3853,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### getrandom 0.4.3
+### getrandom 0.4.4
 
 ~~~~text
 Copyright (c) 2018-2026 The rust-random Project Developers
@@ -3884,7 +3884,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### glifo 0.3.0
+### glifo 0.5.0
 
 ~~~~text
 Copyright 2025 the Vello Authors
@@ -4157,7 +4157,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### harfrust 0.12.0
+### harfrust 0.15.0
 
 ~~~~text
 The MIT License (MIT)
@@ -4184,7 +4184,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### hashlink 0.12.2
+### hashlink 0.12.3
 
 ~~~~text
 This work is derived in part from the `linked-hash-map` crate, Copyright (c)
@@ -4270,7 +4270,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### indexmap 2.14.2
+### indexmap 2.15.0
 
 ~~~~text
 Copyright (c) 2016--2017
@@ -4331,7 +4331,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### libc 0.2.191
+### libc 0.2.192
 
 ~~~~text
 Copyright (c) The Rust Project Developers
@@ -4800,7 +4800,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### os_pipe 1.2.3
+### os_pipe 1.2.4
 
 ~~~~text
 The MIT License (MIT)
@@ -4824,7 +4824,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~
 
-### parlance 0.1.1
+### parlance 0.1.2
 
 ~~~~text
 Copyright 2020 the Parley Authors
@@ -5180,7 +5180,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### signal-hook-registry 1.4.8
+### signal-hook-registry 1.4.9
 
 ~~~~text
 Copyright (c) 2017 tokio-jsonrpc developers
@@ -5266,7 +5266,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### smallvec 1.16.6
+### smallvec 1.16.7
 
 ~~~~text
 Copyright (c) 2018 The Servo Project Developers
@@ -5832,7 +5832,7 @@ Test code is dedicated to the Public Domain when so designated (see
 the individual files for PD/CC0-dedicated sections).
 ~~~~
 
-### uuid 1.29.3
+### uuid 1.30.0
 
 ~~~~text
 Copyright (c) 2014 The Rust Project Developers
@@ -5889,7 +5889,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### webbrowser 1.2.7
+### webbrowser 1.2.8
 
 ~~~~text
 The MIT License (MIT)
@@ -5951,7 +5951,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~
 
-### xcursor 0.3.11
+### xcursor 0.3.12
 
 ~~~~text
 MIT License

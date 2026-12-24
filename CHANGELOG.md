@@ -4,6 +4,13 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 
 ## [Yayımlanmamış]
 
+## [1.5.0] - 2026-12-24
+
+### Değişti
+- **Linux programı artık glibc 2.35 veya üstünü ister:** Ubuntu 22.04 LTS, Linux Mint 21, Debian 12 ve sonrası. Ubuntu 20.04, Debian 11 ve RHEL 8/9 üzerinde açılmaz.
+- Bütün bağımlılıklar son sürümlerine güncellendi: arayüz (egui 0.38.1) ve şifreleme (SQLCipher 4.21.0). Var olan veritabanları ve yedekler, şifreli olanlar dahil, olduğu gibi açılır.
+- Kaynaktan derlemek için Rust 1.96 veya üzeri gerekir.
+
 ## [1.4.1] - 2026-12-23
 
 ### Düzeltildi
@@ -160,7 +167,8 @@ Bu dosyadaki tüm önemli değişiklikler burada listelenir. Biçim [Keep a Chan
 - Geçersiz sayı girişleri (ör. `nan`, `inf`) reddedilir.
 - Veritabanı açılamazsa program uyarı verir ve dosyaya dokunmadan geçici bellekte çalışır.
 
-[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.4.1...HEAD
+[Yayımlanmamış]: https://github.com/dinler03/masat/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/dinler03/masat/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/dinler03/masat/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/dinler03/masat/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/dinler03/masat/compare/v1.3.0...v1.3.1

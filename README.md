@@ -78,7 +78,7 @@ Hazır programları **[Releases](https://github.com/dinler03/masat/releases)** s
   chmod +x masat-linux
   ./masat-linux
   ```
-  1.4.0'dan itibaren Ubuntu 20.04, Linux Mint 20, Debian 10, Fedora 29, RHEL 8 ve daha yeni 64 bit (x86-64) dağıtımlar için derlenir; glibc 2.28 veya üstü gerekir. 1.3.1 ve öncesi yalnızca çok yeni dağıtımlarda açılır.
+  1.5.0 ve sonraki sürümler Ubuntu 22.04 LTS, Linux Mint 21, Debian 12 ve daha yeni 64 bit (x86-64) dağıtımlar için derlenir; glibc 2.35 veya üstü gerekir. 1.4.0 ve 1.4.1 için glibc 2.28 yeterlidir (Ubuntu 20.04, Linux Mint 20, Debian 10, Fedora 29, RHEL 8 ve sonrası). 1.3.1 ve öncesi yalnızca çok yeni dağıtımlarda açılır.
 
   Programı ikonuyla uygulama menüsünde görmek için **Ayarlar → Uygulama menüsüne ekle** düğmesine basın.
 
@@ -154,7 +154,7 @@ Aynı bilgisayarı birkaç kişi sırayla kullanıyorsa **Ayarlar → Kullanıc�
 
 ## Kaynaktan derleme
 
-Gereken: [Rust](https://rustup.rs) 1.95 veya üzeri, C derleyicisi, Perl ve (Linux'ta) make. Son üçü, şifreleme için kullanılan OpenSSL'i derler.
+Gereken: [Rust](https://rustup.rs) 1.96 veya üzeri, C derleyicisi, Perl ve (Linux'ta) make. Son üçü, şifreleme için kullanılan OpenSSL'i derler.
 
 ```bash
 git clone https://github.com/dinler03/masat.git
