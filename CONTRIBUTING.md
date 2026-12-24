@@ -68,6 +68,7 @@ Bağımlılık ekler veya güncellerseniz üçüncü taraf lisans listesini yeni
 ```bash
 python3 araclar/lisanslar.py
 cargo deny check
+cargo audit --deny unsound --deny yanked
 ```
 
-`cargo deny check` bilinen güvenlik açıklarını ve lisansları `deny.toml` kurallarına göre denetler. Aynı denetim, bağımlılıklar değişince ve haftada bir GitHub'da da çalışır.
+`cargo deny check` bilinen güvenlik açıklarını ve lisansları `deny.toml` kurallarına göre denetler; `cargo audit` kilit dosyasındaki bütün paketleri güvenlik açıklarına karşı tarar. Aynı denetimler, bağımlılıklar değişince ve haftada bir GitHub'da da yapılır.
